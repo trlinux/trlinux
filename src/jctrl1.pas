@@ -229,6 +229,7 @@ TYPE MenuEntryType = (NoMenuEntry,
                       TAB,
                       TBM,
                       TBF,
+                      TBQ,  { Nov-2026 TBSIQ QUESTION MARK INTERLEAVE }
                       TMR,
                       TOT,
                       TDL, { TRMASTER.DTA file location }
@@ -486,6 +487,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       TAB: Description := 'TAB MODE';
       TBM: Description := 'TBSIQ DUAL MODE';
       TBF: Description := 'TBSIQ FOOTSWITCH LOCKOUT';
+      TBQ: Description := 'TBSIQ QUESTION MARK INTERLEAVE';
       TMR: Description := 'TEN MINUTE RULE';
       TOT: Description := 'TOTAL OFF TIME';
       TDL: Description := 'TRMASTER.DTA LOCATION';
@@ -860,6 +862,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
 
       TBM: Write (TBSIQDualMode);
       TBF: Write (TBSIQFootSwitchLockout);
+      TBQ: Write (TBSIQQuestionMarkInterleave);
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('NONE');
@@ -1800,6 +1803,11 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('Wait for CW to be done')
            ELSE
                Write ('Interrupt CW and instant PTT');
+
+      TBQ: IF TBSIQQuestionMarkInterleave THEN
+               Write ('? slips into other radio CW (SO2R Mini)')
+           ELSE
+               Write ('? waits for other radio CW to finish');
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('No ten minute display');

@@ -5238,6 +5238,13 @@ VAR xResult: INTEGER;
         Exit;
         END;
 
+    IF ID = 'TBSIQ QUESTION MARK INTERLEAVE' THEN   { Nov-2026 - needs SO2R Mini TRCW V7 }
+        BEGIN
+        TBSIQQuestionMarkInterleave := UpCase (CMD [1]) = 'T';
+        ProcessConfigInstructions3 := True;
+        Exit;
+        END;
+
     IF ID = 'TBSIQ FOOTSWITCH LOCKOUT' THEN
         BEGIN
         TBSIQFootSwitchLockout := UpCase (CMD [1]) = 'T';

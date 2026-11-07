@@ -847,6 +847,12 @@ VAR
 
     TBSIQFootSwitchLockout: BOOLEAN;  { When TRUE, PTT is delayed until CW done }
 
+    TBSIQQuestionMarkInterleave: BOOLEAN;  { Nov-2026: When TRUE, a function key whose
+                                             message is just ? - pressed while the other
+                                             radio is sending CW - is sent by the SO2R
+                                             Mini in place of the next word space of the
+                                             other radio's message (TRCW V7 0x1C). }
+
     TenMinuteRule:  TenMinuteRuleType;
     TenMinuteTime:  TenMinuteTimeRecord;
     TimeSpentByBand: ARRAY [Band160..Band10] OF INTEGER;

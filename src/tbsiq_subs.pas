@@ -202,6 +202,7 @@ TYPE
         PROCEDURE ClearAutoStartSendDisplay;  { for use during S&P }
 
         FUNCTION  DisableTransmitting: BOOLEAN;
+        FUNCTION  InterleaveQuestionMark (Key: CHAR): BOOLEAN;
 
         PROCEDURE DisplayActiveRadio;              { Shows TX next to active radio }
         PROCEDURE DisplayAutoStartSendCharacterCount;
@@ -4119,6 +4120,7 @@ VAR Key, ExtendedKey: CHAR;
                                                 ENd
                                             ELSE
                                                 QSOState := QST_SearchAndPounceInit;
+                                            Exit;
                                             END
                                         ELSE
                                             BEGIN
@@ -7955,6 +7957,86 @@ PROCEDURE QSOMachineObject.RadioQuickDisplay (Message: STRING);
 
 
 
+FUNCTION QSOMachineObject.InterleaveQuestionMark (Key: CHAR): BOOLEAN;
+
+{ New in Nov-2026.  Enabled with TBSIQ QUESTION MARK INTERLEAVE = TRUE.
+
+  If the function key message for this radio is just a ?, both radios are
+  on CW, nothing is already cued for this radio, and the other radio is in
+  the middle of sending CW - we ask the keyer to send the ? on this radio in
+  place of the next word space of the other radio's message.  Only the SO2R
+  Mini with TRCW V7 firmware can do this (command 0x1C).  Without this, the
+  ? would be cued and not sent until the other radio's message is finished.
+
+  Returns TRUE if the keyer took the ? - in which case the function key has
+  been dealt with.  Returns FALSE if the message should be sent normally.
+
+  Note that the keyer sends the ? on whichever radio is NOT the one it is
+  sending on - which is this radio since we checked the other radio is the
+  one sending. }
+
+VAR OtherRadio: RadioType;
+    OtherMode: ModeType;
+    KeyMessage: Str80;
+
+    BEGIN
+    InterleaveQuestionMark := False;
+
+    IF NOT TBSIQQuestionMarkInterleave THEN Exit;
+    IF Mode <> CW THEN Exit;
+
+    CASE Radio OF
+        RadioOne:
+            BEGIN
+            OtherRadio := RadioTwo;
+            OtherMode := Radio2QSOMachine.Mode;
+            END;
+
+        RadioTwo:
+            BEGIN
+            OtherRadio := RadioOne;
+            OtherMode := Radio1QSOMachine.Mode;
+            END;
+
+        ELSE Exit;
+        END;
+
+    IF OtherMode <> CW THEN Exit;
+
+    { Look up the message the same way SendFunctionKeyMessage does.  F1 and F2
+      are special cases there when not in the CQ states - never a plain ? }
+
+    IF (QSOState = QST_Idle) OR (QSOState = QST_CallingCQ) OR
+       (QSOState = QST_AutoCQListening) OR
+       (QSOState = QST_CQCalled) OR (QSOState = QST_AutoStartSending) OR
+       (QSOState = QST_CQSending73Message) THEN
+           KeyMessage := GetCQMemoryString (Radio, Mode, Key)
+       ELSE
+           BEGIN
+           IF (Key = F1) OR (Key = F2) THEN Exit;
+           KeyMessage := GetEXMemoryString (Radio, Mode, Key);
+           END;
+
+    IF KeyMessage <> '?' THEN Exit;
+
+    { Don't jump ahead of something already waiting to go out on this radio }
+
+    IF TBSIQ_CW_Engine.MessageInCue (Radio) THEN Exit;
+
+    { Is the other radio sending CW right now?  This asks the keyer (0x0C), so
+      it is done last.  It is FALSE during the PTT hold time or while the PTT
+      is forced on waiting for more - in those cases we send normally. }
+
+    IF NOT TBSIQ_CW_Engine.CWBeingSent (OtherRadio) THEN Exit;
+
+    IF NOT ActiveKeyer.SendQuestionMarkOnInactiveRadio THEN Exit;
+
+    ShowCWMessage ('?');
+    InterleaveQuestionMark := True;
+    END;
+
+
+
 PROCEDURE QSOMachineObject.SendFunctionKeyMessage (Key: CHAR; VAR Message: STRING);
 
 { New and improved to make sure we are using the right mode }
@@ -7975,6 +8057,13 @@ PROCEDURE QSOMachineObject.SendFunctionKeyMessage (Key: CHAR; VAR Message: STRIN
       will go away }
 
     IF DisableTransmitting THEN Exit;
+
+    { New Nov-2026: If this key just sends a ? and the other radio is busy
+      sending CW, let the SO2R Mini slip the ? in at the next word space of
+      the other radio's message.  This must be done before the TBSIQDualMode
+      code below, since SetActiveRadio would abort the other radio's CW. }
+
+    IF InterleaveQuestionMark (Key) THEN Exit;
 
     { If we are dealing with mixed modes - we need to make sure we set
       things up for the right mode.  Note - this bypasses some of the

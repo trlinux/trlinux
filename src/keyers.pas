@@ -87,6 +87,7 @@ TYPE
         Procedure SetCwGrant(on: boolean);virtual;abstract;
         Procedure dvpptt(on: boolean);virtual;abstract;
         Procedure debug(on: boolean);virtual;
+        Function  SendQuestionMarkOnInactiveRadio: boolean;virtual;  { Nov-2026 - see keyerard.pas }
         protected
           debugoutput: boolean;
           debugfile: textfile;
@@ -94,6 +95,14 @@ TYPE
 
 implementation
 uses sysutils;
+
+  { Only the SO2R Mini (TRCW V7) knows how to do this.  Other keyers return
+    FALSE, which means the caller should just send the message normally. }
+
+  function keyer.SendQuestionMarkOnInactiveRadio: boolean;
+  begin
+     SendQuestionMarkOnInactiveRadio := false;
+  end;
   procedure keyer.debug(on: boolean);
   begin
      debugoutput := on;

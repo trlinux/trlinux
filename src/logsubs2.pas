@@ -5863,7 +5863,7 @@ VAR Key, TempKey, ExtendedKey : CHAR;
                         PutUpExchangeWindow;
                         DisplayQSONumber (QSONumberForThisQSO, ActiveBand);
                         ClearContestExchange (ReceivedData);
-                        QSONumberForThisQSO := -1;
+                        { QSONumberForThisQSO := -1;  CW WPX }
                         ExchangeHasBeenSent := False;
                     UNTIL NOT SearchAndPounce;
 

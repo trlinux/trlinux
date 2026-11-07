@@ -138,6 +138,8 @@ TYPE
 
         PROCEDURE Timer;override;                                { Does nothing }
 
+        FUNCTION  SendQuestionMarkOnInactiveRadio: BOOLEAN;override;  { TRCW V7 0x1C command }
+
         PROCEDURE UnInitializeKeyer;override;
 
         { SO2R stuff for now }
@@ -545,9 +547,9 @@ VAR DelayLoops: INTEGER;
 
             IF Length (Version) = 7 THEN  { We have enough characters }
                 BEGIN
-                IF Copy (Version, 1, 7) <> 'TRCW V6' THEN
+                IF Copy (Version, 1, 7) <> 'TRCW V7' THEN
                     BEGIN
-                    WriteLn ('Expected TRCW V6 response from SO2R Mini.  Received ', Version);
+                    WriteLn ('Expected TRCW V7 response from SO2R Mini.  Received ', Version);
                     WaitForKeyPressed;
                     Halt;
                     END;
@@ -1388,9 +1390,32 @@ FUNCTION ArduinoKeyer.DeleteLastCharacter: BOOLEAN;
 
 
 
+FUNCTION ArduinoKeyer.SendQuestionMarkOnInactiveRadio: BOOLEAN;
+
+{ New in Nov-2026 with TRCW V7 firmware.  The 0x1C command (no data byte)
+  tells the SO2R Mini to send a ? on the inactive radio.  If a message is
+  being sent on the active radio, the next word space in that message is
+  replaced with: drop PTT on active radio, PTT on inactive radio, send ?,
+  then back to the active radio to finish the message.  If nothing is being
+  sent, the ? goes out right away.  The active radio does not change.
+
+  Note: send this AFTER the message on the active radio has started.  It
+  returns TRUE if the command was sent. }
+
+    BEGIN
+    SendQuestionMarkOnInactiveRadio := False;
+    IF NOT KeyerInitialized THEN Exit;
+
+    ArduinoKeyerPort.PutChar (Char ($1C));
+    AppendDebugFile ('SendQuestionMarkOnInactiveRadio');
+    SendQuestionMarkOnInactiveRadio := True;
+    END;
+
+
+
 PROCEDURE ArduinoKeyer.FlushCWBuffer;
 
-{ Was sending $13 to finish current character but that resulted in PTT errors
+{ Was sending $13Okay   to finish current character but that resulted in PTT errors
   so amd trying $12 }
 
     BEGIN
