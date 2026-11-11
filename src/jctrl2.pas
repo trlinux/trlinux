@@ -947,6 +947,7 @@ VAR TempHour, TempMinute, TempInt, Result: INTEGER;
       TBM: TBSIQDualMode := NOT TBSIQDualMode;
       TBF: TBSIQFootSwitchLockout := NOT TBSIQFootSwitchLockout;
       TBQ: TBSIQQuestionMarkInterleave := NOT TBSIQQuestionMarkInterleave;
+      TBR: TBSIQRightShiftSelectsRadio := NOT TBSIQRightShiftSelectsRadio;
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: TenMinuteRule := TimeOfFirstQSO;
@@ -1382,6 +1383,7 @@ VAR FileWrite: TEXT;
       TBM: WriteLn (FileWrite, TBSIQDualMode);
       TBF: WriteLn (FileWrite, TBSIQFootSwitchLockout);
       TBQ: WriteLn (FileWrite, TBSIQQuestionMarkInterleave);
+      TBR: WriteLn (FileWrite, TBSIQRightShiftSelectsRadio);
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: WriteLn (FileWrite, 'NONE');
@@ -1759,6 +1761,7 @@ VAR TempString: Str40;
       TBM: IF TBSIQDualMode THEN TempString := 'TRUE';
       TBF: IF TBSIQFootSwitchLockout THEN TempString := 'TRUE';
       TBQ: IF TBSIQQuestionMarkInterleave THEN TempString := 'TRUE';
+      TBR: IF TBSIQRightShiftSelectsRadio THEN TempString := 'TRUE';
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: TempString := 'NONE';

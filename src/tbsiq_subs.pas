@@ -283,7 +283,13 @@ TYPE
         RightAltKeyPressed:     BOOLEAN;
         LeftControlKeyPressed:  BOOLEAN;
         RightControlKeyPressed: BOOLEAN;
+
+        RightShiftAlone:        BOOLEAN;   { Nov-2026: Right shift is down and no other key yet }
         END;
+
+CONST RightShiftAloneKey = Chr (200);  { Nov-2026: Extended key code made up for a press and
+                                        release of the right shift key by itself.  Above 'z' so
+                                        the keyboard CW code never sends it. }
 
 VAR
     EraseDupeQTHCount: INTEGER;
@@ -4696,7 +4702,9 @@ PROCEDURE QSOMachineObject.ShowStateMachineStatus;
         ELSE Write ('???');
         END;
 
-    Write (' ', TransmitCountdown);
+    { Nov-2026: The countdown is only used on SSB and digital - no need to show 0 on CW }
+
+    IF Mode <> CW THEN Write (' ', TransmitCountdown);
 
     RestorePreviousWindow;
     END;
@@ -6234,7 +6242,12 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                           END;
                       END;
 
-                  AltR:
+                  AltR, RightShiftAloneKey:
+
+                      { Nov-2026: The right shift key by itself only does this if this
+                        keyboard's radio is not already the active one }
+
+                      IF (ExtendedKeyChar = AltR) OR (ActiveRadio <> Radio) THEN
                       BEGIN
                       { This is probably being pressed if I need to manually transmit
                         on the inactive radio.  It should basically preform the same
@@ -6784,6 +6797,39 @@ VAR ControlKey, AltKey, ShiftKey: BOOLEAN;
     { We only look at the record if the KB_Type = 1 }
 
     IF KeyboardRecord.KB_Type <> 1 THEN Exit;
+
+    { New Nov-2026: A press and release of the right shift key with no other key
+      in between (and no other modifier held) becomes the RightShiftAloneKey
+      extended key.  The window editor uses it to make this keyboard's radio active. }
+
+    IF TBSIQRightShiftSelectsRadio THEN
+        WITH KeyboardRecord DO
+            IF KB_Code = 54 THEN
+                BEGIN
+                IF KB_Value = 1 THEN
+                    KeyStatus.RightShiftAlone :=
+                        NOT (KeyStatus.LeftShiftKeyPressed OR
+                             KeyStatus.LeftControlKeyPressed OR KeyStatus.RightControlKeyPressed OR
+                             KeyStatus.LeftAltKeyPressed OR KeyStatus.RightAltKeyPressed);
+
+                IF (KB_Value = 0) AND KeyStatus.RightShiftAlone THEN
+                    BEGIN
+                    KeyStatus.RightShiftAlone := False;
+                    KeyStatus.RightShiftKeyPressed := False;
+
+                    IF NOT xfocused THEN Exit;
+
+                    WHILE KeyPressed DO ReadKey;
+
+                    KeyStatus.KeyPressedCode := KB_Code;
+                    KeyStatus.KeyChar := RightShiftAloneKey;
+                    KeyStatus.ExtendedKey := True;
+                    KeyStatus.KeyPressed := True;
+                    Exit;
+                    END;
+                END
+            ELSE
+                IF KB_Value <> 0 THEN KeyStatus.RightShiftAlone := False;
 
     { See if this record is indicating the change of state of an Alt/Shift/Control key }
 
@@ -7345,6 +7391,14 @@ VAR ControlKey, AltKey, ShiftKey: BOOLEAN;
              END;
 
         END;  { of case }
+
+    { New Nov-2026: A key we do not handle (Caps Lock, Num Lock, Scroll Lock,
+      etc) used to come back as a lone null, which made the caller read the
+      NEXT key as an extended key code (e.g. Alt-R failed after Caps Lock).
+      Just ignore those keys. }
+
+    IF (KeyStatus.KeyChar = Chr (0)) AND (NOT KeyStatus.ExtendedKey) THEN
+        KeyStatus.KeyPressed := False;
     END;
 
 
@@ -8150,6 +8204,14 @@ PROCEDURE QSOMachineObject.SendFunctionKeyMessage (Key: CHAR; VAR Message: STRIN
             TransmitCountDown := InitialTransmitCountdown;
             END;
         END;
+
+    { New Nov-2026: Like normal mode, a function key on this radio stops any
+      CW this radio is sending (and a message cued for it), unless all CW
+      messages are chainable or the message has a ^D. }
+
+    IF (Mode = CW) AND (Message <> '') AND (NOT AllCWMessagesChainable) AND
+       (Pos (ControlD, Message) = 0) THEN
+           TBSIQ_CW_Engine.ClearMessages (Radio, True);
 
     { This sends the message if you are on SSB or digital }
 

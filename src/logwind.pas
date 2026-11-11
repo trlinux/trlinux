@@ -847,6 +847,11 @@ VAR
 
     TBSIQFootSwitchLockout: BOOLEAN;  { When TRUE, PTT is delayed until CW done }
 
+    TBSIQRightShiftSelectsRadio: BOOLEAN;  { Nov-2026: When TRUE, pressing and releasing
+                                             the right shift key by itself on a keyboard
+                                             makes that keyboard's radio the active one
+                                             (like Alt-R, but only if not active already) }
+
     TBSIQQuestionMarkInterleave: BOOLEAN;  { Nov-2026: When TRUE, a function key whose
                                              message is just ? - pressed while the other
                                              radio is sending CW - is sent by the SO2R

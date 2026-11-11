@@ -230,6 +230,7 @@ TYPE MenuEntryType = (NoMenuEntry,
                       TBM,
                       TBF,
                       TBQ,  { Nov-2026 TBSIQ QUESTION MARK INTERLEAVE }
+                      TBR,  { Nov-2026 TBSIQ RIGHT SHIFT SELECTS RADIO }
                       TMR,
                       TOT,
                       TDL, { TRMASTER.DTA file location }
@@ -488,6 +489,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       TBM: Description := 'TBSIQ DUAL MODE';
       TBF: Description := 'TBSIQ FOOTSWITCH LOCKOUT';
       TBQ: Description := 'TBSIQ QUESTION MARK INTERLEAVE';
+      TBR: Description := 'TBSIQ RIGHT SHIFT SELECTS RADIO';
       TMR: Description := 'TEN MINUTE RULE';
       TOT: Description := 'TOTAL OFF TIME';
       TDL: Description := 'TRMASTER.DTA LOCATION';
@@ -863,6 +865,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
       TBM: Write (TBSIQDualMode);
       TBF: Write (TBSIQFootSwitchLockout);
       TBQ: Write (TBSIQQuestionMarkInterleave);
+      TBR: Write (TBSIQRightShiftSelectsRadio);
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('NONE');
@@ -1808,6 +1811,11 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('? slips into other radio CW (SO2R Mini)')
            ELSE
                Write ('? waits for other radio CW to finish');
+
+      TBR: IF TBSIQRightShiftSelectsRadio THEN
+               Write ('Right shift alone makes its radio active')
+           ELSE
+               Write ('Right shift only works as a shift key');
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('No ten minute display');
