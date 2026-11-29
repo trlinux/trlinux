@@ -181,7 +181,7 @@ VAR ArduinoDebug: BOOLEAN;
 
 IMPLEMENTATION
 
-Uses keycode,linuxsound,xkb,sysutils;
+Uses keycode,linuxsound,xkb,sysutils,baseunix;
 
 PROCEDURE AppendDebugFile (Text: STRING);
 
@@ -1272,15 +1272,34 @@ FUNCTION ArduinoKeyer.CWStillBeingSent: BOOLEAN;
   the PTT TurnOff timer.  But for now - we will just use it a originally
   intended }
 
+VAR WaitReq, WaitRem: TimeSpec;
+    Waits: INTEGER;
+
     BEGIN
     IF KeyerInitialized THEN
         BEGIN
         ClearOutAnyIncomingCharacters;
         ArduinoKeyerPort.PutChar (Char ($0C));  { Ask if CW still being sent }
 
-        { WARNING!!  We could get trapped here }
+        { Nov-2026: this used to be REPEAT UNTIL CharReady - a tight loop that did
+          thousands of read() calls (about a million a second, most of a CPU core)
+          while the reply crossed USB.  Now we nap 100 us between looks, and give up
+          after about 250 ms so a lost reply can't trap us here forever. }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        Waits := 0;
+        WaitReq.tv_sec := 0;
+        WaitReq.tv_nsec := 100000;   { 100 microseconds }
+
+        WHILE NOT ArduinoKeyerPort.CharReady DO
+            BEGIN
+            Inc (Waits);
+            IF Waits > 2500 THEN
+                BEGIN
+                CWStillBeingSent := False;   { No answer - assume done rather than hang }
+                Exit;
+                END;
+            fpNanoSleep (@WaitReq, @WaitRem);
+            END;
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: CWStillBeingSent := False;  { PTT dropped }
@@ -1425,5 +1444,5 @@ PROCEDURE ArduinoKeyer.FlushCWBuffer;
 
     BEGIN
     ArduinoDebug := True;  { Set to true to get some debug data }
-    StopTransmissionPulseLength := 0;  { default }
+    StopTransmissionPulseLength := 10;  { default 40 ms (Nov-2026: was 0, which sent no stop pulse at all) }
     END.

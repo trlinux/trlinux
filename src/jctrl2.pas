@@ -37,7 +37,7 @@ PROCEDURE WriteParameterToLOGCFGFile (FileName: Str80; Line: MenuEntryType);
 
 IMPLEMENTATION
 
-uses linuxsound,keycode,beep,foot,keyers,xkb,so2r;
+uses linuxsound,keycode,beep,foot,keyers,xkb,so2r,bigqso,keyerard;
 
 PROCEDURE DisplayStatus (FirstEntryDisplayed: MenuEntryType; ActiveEntry: MenuEntryType);
 
@@ -224,6 +224,7 @@ VAR TempHour, TempMinute, TempInt, Result: INTEGER;
            END;
 
       BPD: Packet.BroadcastAllPacketData := NOT Packet.BroadcastAllPacketData;
+      BQN: BigQSONumbers := NOT BigQSONumbers;
 
       {KK1L: 6.65}
       SAS: CallWindowShowAllSpots := NOT CallWindowShowAllSpots;
@@ -892,6 +893,19 @@ VAR TempHour, TempMinute, TempInt, Result: INTEGER;
 
       SPS: StereoPinState := NOT StereoPinState; {KK1L: 6.71}
 
+      STP: BEGIN   { Nov-2026 }
+           TempInt := QuickEditInteger ('Stop transmission pulse length (x 4 ms, 0-63, 0 = no pulse) : ', 2);
+           IF (TempInt >= 0) AND (TempInt <= 63) THEN
+               BEGIN
+               StopTransmissionPulseLength := TempInt;
+
+               { The box only learns the pulse length with the footswitch mode command }
+
+               IF (FootSwitchMode = TBSIQSSB) AND (ActiveKeyer = ArdKeyer) THEN
+                   ArdKeyer.FootSwitch2BSIQSSB;
+               END;
+           END;
+
       SQI: SendQSOImmediately  := NOT SendQSOImmediately;
       SKE: CASE ShiftKeyEnable OF
            None:
@@ -1096,6 +1110,7 @@ VAR FileWrite: TEXT;
       BET: WriteLn (FileWrite, BeepEvery10QSOs);
       BRL: WriteLn (FileWrite, BigRemainingList);
       BPD: WriteLn (FileWrite, Packet.BroadcastAllPacketData);
+      BQN: WriteLn (FileWrite, BigQSONumbers);
       CAU: WriteLn (FileWrite, CallsignUpdateEnable);
 
       CatAss:     WriteLn (FileWrite, CategoryAssistedStringList [Category.CategoryAssisted]);
@@ -1353,6 +1368,7 @@ VAR FileWrite: TEXT;
       SAD: WriteLn (FileWrite, SendAltDSpotsToPacket);
       SCF: WriteLn (FileWrite, SendCompleteFourLetterCall);
       SPS: WriteLn (FileWrite, StereoPinState); {KK1L: 6.71}
+      STP: WriteLn (FileWrite, StopTransmissionPulseLength);
       SQI: WriteLn (FileWrite, SendQSOImmediately);
       SKE: WriteLn (FileWrite, ShiftKeyEnable);
       SIN: WriteLn (FileWrite, ShortIntegers);
@@ -1490,6 +1506,7 @@ VAR TempString: Str40;
       BET: IF BeepEvery10QSOs THEN TempString := 'TRUE';
       BRL: IF BigRemainingList THEN TempString := 'TRUE';
       BPD: IF Packet.BroadcastAllPacketData THEN TempString := 'TRUE';
+      BQN: IF BigQSONumbers THEN TempString := 'TRUE';
 
       CAU: IF CallsignUpdateEnable THEN TempString := 'TRUE';
 
@@ -1726,6 +1743,7 @@ VAR TempString: Str40;
       SAD: IF SendAltDSpotsToPacket THEN TempString := 'TRUE';
       SCF: IF SendCompleteFourLetterCall THEN TempString := 'TRUE';
       SPS: IF StereoPinState THEN TempString := 'TRUE'; {KK1L: 6.71}
+      STP: Str (StopTransmissionPulseLength, TempString);
       SQI: IF SendQSOImmediately THEN TempString := 'TRUE';
       SKE: CASE ShiftKeyEnable OF
            None: TempString := 'FALSE';

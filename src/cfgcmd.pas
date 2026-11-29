@@ -41,7 +41,7 @@ VAR ConfigFileRead: TEXT;
     RunningConfigFile: BOOLEAN;  { True when using Control-V command }
 
 IMPLEMENTATION
-uses keycode,foot,keyers,xkb,so2r;
+uses keycode,foot,keyers,xkb,so2r,bigqso;
 
 {$I ColorCfg}
 {$I PostCfg}
@@ -3391,6 +3391,31 @@ VAR xResult,tempint: INTEGER;
         Exit;
         END;
 
+    IF ID = 'PACKET IGNORE COUNTRIES' THEN   { e.g. PACKET IGNORE COUNTRIES = K, VE }
+        BEGIN
+        Packet.PacketIgnoreCountries := ' ';
+        CMD := UpperCase (CMD);
+        WHILE Pos (',', CMD) > 0 DO CMD [Pos (',', CMD)] := ' ';
+        WHILE CMD <> '' DO
+            BEGIN
+            GetRidOfPrecedingSpaces (CMD);
+            IF CMD = '' THEN Break;
+            IF Pos (' ', CMD) > 0 THEN
+                BEGIN
+                Packet.PacketIgnoreCountries := Packet.PacketIgnoreCountries + Copy (CMD, 1, Pos (' ', CMD) - 1) + ' ';
+                Delete (CMD, 1, Pos (' ', CMD));
+                END
+            ELSE
+                BEGIN
+                Packet.PacketIgnoreCountries := Packet.PacketIgnoreCountries + CMD + ' ';
+                CMD := '';
+                END;
+            END;
+        IF Packet.PacketIgnoreCountries = ' ' THEN Packet.PacketIgnoreCountries := '';
+        ProcessConfigInstructions2 := True;
+        Exit;
+        END;
+
     IF ID = 'PACKET SPOT PREFIX ONLY' THEN {KK1L: 6.72}
         BEGIN
         PacketSpotPrefixOnly := UpCase (CMD [1]) = 'T';
@@ -5234,6 +5259,13 @@ VAR xResult: INTEGER;
     IF ID = 'TBSIQ DUAL MODE' THEN
         BEGIN
         TBSIQDualMode := UpCase (CMD [1]) = 'T';
+        ProcessConfigInstructions3 := True;
+        Exit;
+        END;
+
+    IF ID = 'BIG QSO NUMBERS' THEN   { Nov-2026 }
+        BEGIN
+        BigQSONumbers := UpCase (CMD [1]) = 'T';
         ProcessConfigInstructions3 := True;
         Exit;
         END;

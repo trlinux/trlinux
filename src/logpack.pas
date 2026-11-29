@@ -67,6 +67,7 @@ TYPE
 
         FT8SpotEnable:            BOOLEAN;
         PacketBandSpots:          BOOLEAN;
+        PacketIgnoreCountries:    STRING;   { Country IDs (CTY) whose spots are ignored, e.g. ' K VE ' }
         PacketBaudRate:           LONGINT;
         PacketBeep:               BOOLEAN;
 
@@ -964,6 +965,15 @@ VAR MultString: Str20;
 
     WITH DXSpot DO
         BEGIN
+        { PACKET IGNORE COUNTRIES - drop spots of these countries (e.g. K so a W
+          doing CQ WW doesn't see zero point USA stations).  Only spots coming in
+          from packet are affected - stations you put on the band map yourself stay. }
+
+        IF PacketIgnoreCountries <> '' THEN
+            IF Pos (' ' + CountryTable.GetCountryID (CountryTable.GetCountry (Call, True)) + ' ',
+                    PacketIgnoreCountries) > 0 THEN
+                Exit;
+
         { We ignore dupes, except to put on the band map if enabled.  We
           don't send this around to the network because they will get the
           information themselves from the packet spot. We assume a dupe is

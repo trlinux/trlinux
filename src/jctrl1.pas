@@ -62,6 +62,7 @@ TYPE MenuEntryType = (NoMenuEntry,
                       BNA,
                       BSA,
                       BET,
+                      BQN,  { Nov-2026 BIG QSO NUMBERS }
                       BRL,
                       BPD,
                       SAS,
@@ -223,6 +224,7 @@ TYPE MenuEntryType = (NoMenuEntry,
                       SBD,  { Space Bar Dupe Enable }
                       SQR,
                       SPS, {KK1L: 6.71 StereoPinState}
+                      STP,  { Nov-2026 STOP TRANSMISSION PULSE LENGTH }
                       SRP,
                       SWP,
                       SWR,
@@ -263,7 +265,7 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
 
 IMPLEMENTATION
 
-uses linuxsound,beep,foot,keyers,so2r;
+uses linuxsound,beep,foot,keyers,so2r,bigqso,keyerard;
 
 FUNCTION Description (Line: MenuEntryType): Str80;
 
@@ -304,6 +306,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       BNA: Description := 'BEEP ENABLE';
       BSA: Description := 'BEEP SOUNDCARD ENABLE';
       BET: Description := 'BEEP EVERY 10 QSOS';
+      BQN: Description := 'BIG QSO NUMBERS';
       BRL: Description := 'BIG REMAINING LIST';
       BPD: Description := 'BROADCAST ALL PACKET DATA';
 
@@ -480,6 +483,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       SBD: Description := 'SPACE BAR DUPE CHECK ENABLE';
       SQR: Description := 'SPRINT QSY RULE';
       SPS: Description := 'STEREO PIN HIGH'; {KK1L: 6.71}
+      STP: Description := 'STOP TRANSMISSION PULSE LENGTH';
       SRP: Description := 'SWAP PACKET SPOT RADIOS';
       SSE: Description := 'SELF SPOT ENABLE';
       SWP: Description := 'SWAP PADDLES';
@@ -573,6 +577,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
       BET: Write (BeepEvery10QSOs);
       BRL: Write (BigRemainingList);
       BPD: Write (Packet.BroadcastAllPacketData);
+      BQN: Write (BigQSONumbers);
 
       CAU: Write (CallsignUpdateEnable);
 
@@ -836,6 +841,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
       SAD: Write (SendAltDSpotsToPacket);
       SCF: Write (SendCompleteFourLetterCall);
       SPS: Write (StereoPinState); {KK1L: 6.71}
+      STP: Write (StopTransmissionPulseLength);
       SQI: Write (SendQSOImmediately);
       SKE: Write (ShiftKeyEnable);
       SIN: Write (ShortIntegers);
@@ -1092,6 +1098,11 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('All packet data sent to network')
            ELSE
                Write ('Only spots and talk data to network');
+
+      BQN: IF BigQSONumbers THEN
+               Write ('TBSIQ QSO numbers in two big windows')
+           ELSE
+               Write ('No big QSO number windows');
 
       {KK1L: 6.65}
       SAS: IF CallWindowShowAllSpots THEN
@@ -1722,6 +1733,8 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('Stereo Control Pin high')
            ELSE
                Write ('Stereo Control Pin low');
+
+      STP: Write ('2BSIQ SSB PTT pulse to stop other radio (x 4 ms)');
 
       SQI: IF SendQSOImmediately THEN
                Write ('QSO sent to network when logged')

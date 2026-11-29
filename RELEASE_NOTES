@@ -16,6 +16,41 @@ You should have received a copy of the GNU General
     Public License along with TR log for linux.  If not, see
 <http://www.gnu.org/licenses/>.
 
+tr2b_branch - Nov-2026 (not yet released)
+
+ - Added PACKET IGNORE COUNTRIES = K, VE ...  Packet (cluster/skimmer) spots for
+   the listed CTY country IDs are dropped before they reach the band map or the
+   packet spot list.  Stations you put on the band map yourself are not affected.
+   Handy for a W doing CQ WW assisted: PACKET IGNORE COUNTRIES = K hides the zero
+   point lower-48 USA spots.  Remember PACKET SPOTS defaults to MULT - set
+   PACKET SPOTS = ALL to see non-mults too.
+
+ - 2BSIQ S&P: if you have a call in the call window (typed, called with F1 - even
+   with the cursor in the exchange window - or put up from the band map) and you
+   tune more than twice BAND MAP GUARD BAND away (400 Hz by default), the call and
+   exchange windows are cleared and you are back in the call window, ready for
+   the next station - or the band map puts up the one you just tuned onto.
+
+ - 2BSIQ S&P: F1 now shows the station information (name, mult/QSO status, beam
+   heading, user info) like the space bar already did.
+
+ - 2BSIQ: station information is shown as soon as the band map puts a call into
+   the call window.
+
+ - SO2R Mini (Arduino keyer): CWStillBeingSent waited for the reply with
+   REPEAT UNTIL CharReady - a non-blocking read spin that made about a million
+   read() calls a second and kept a CPU core busy in 2BSIQ (it is asked every
+   pass for both radios).  It now naps 100 us between looks and gives up after
+   about 250 ms (returns CW finished) so a lost reply can't hang TR.  trlog in
+   2BSIQ went from ~87% to ~9% of a core on N6TR's i7-8650U laptop.
+
+ - Added BIG QSO NUMBERS (config and ControlJ).  When enabled, TR writes the QSO
+   number each 2BSIQ radio is about to send to BIGQSO1.TXT / BIGQSO2.TXT in the
+   log directory and starts the big-qso-numbers helper (not in this repository)
+   that shows them in two large windows.
+
+ - STOP TRANSMISSION PULSE LENGTH can now also be set from the ControlJ menu.
+
 0.62 - Released 10-Mar-2026
 
  - Added SELF SPOT ENABLE (ControlJ).  When TRUE, the program will send self spots every

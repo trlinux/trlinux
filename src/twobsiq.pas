@@ -767,7 +767,7 @@ PROCEDURE TwoBandSIQ;
 
 IMPLEMENTATION
 
-USES Logqsonr, TBSIQ_Subs;
+USES Logqsonr, TBSIQ_Subs, BigQSO;
 
 
 
@@ -848,6 +848,7 @@ PROCEDURE Do2BSIQ;
     REPEAT
         MilliSleep;  { Make sure TimerInterrupt has oxygen }
         TBSIQ_UpdateTimeAndrateDisplays;
+        BigQSOUpdate;  { Nov-2026 BIG QSO NUMBERS - only writes when something changed }
 
         Radio1QSOMachine.CheckQSOStateMachine;
 

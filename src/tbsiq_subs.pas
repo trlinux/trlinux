@@ -140,6 +140,7 @@ TYPE
         LastDisplayedQSONumber: LONGINT;
         LastDisplayedQSONumberBand: BandType;
         LastFrequency: LONGINT;
+        SAPCallFrequency: LONGINT;           { S&P: frequency where the call window got its call (0 = none) }
         LastFullTimeString: STRING;          { Used for 1 second timer }
         LastFunctionKeyTime: TimeRecord;
         LastPartialCall: CallString;
@@ -334,7 +335,7 @@ FUNCTION  ValidFunctionKey (Key: CHAR): BOOLEAN;
 
 IMPLEMENTATION
 
-USES KeyCode, blcksock, Sockets, BaseUnix;  { last three are for TCP support }
+USES KeyCode, blcksock, Sockets, BaseUnix, BigQSO;  { blcksock, Sockets, BaseUnix are for TCP support }
 
 TYPE
     FileRecord = RECORD  { This is the data record that we read off of the keyboard "files"  }
@@ -2272,7 +2273,19 @@ PROCEDURE QSOMachineObject.DisplayQSONumber;
 
 { Uses QSONumberForThisQSO and Band }
 
+VAR BigText: Str20;
+
     BEGIN
+    { Nov-2026: what the BIG QSO NUMBERS window shows for this radio }
+
+    IF QSONumberForThisQSO > 0 THEN
+        BEGIN
+        Str (QSONumberForThisQSO, BigText);
+        BigQSOText [Radio] := BigText + ' ' + BandString [Band];
+        END
+    ELSE
+        BigQSOText [Radio] := '';
+
     IF (QSONumberForThisQSO = LastDisplayedQSONumber) AND (Band = LastDisplayedQSONumberBand) THEN Exit;
 
     { Set up so we don't bother overwriting with the same data }
@@ -2316,6 +2329,8 @@ PROCEDURE QSOMachineObject.DisplayQSONumber;
 PROCEDURE QSOMachineObject.RemoveQSONumberWindow;
 
     BEGIN
+    BigQSOText [Radio] := '';  { Nov-2026 BIG QSO NUMBERS }
+
     CASE Radio OF
         RadioOne: RemoveWindow (TBSIQ_R1_QSONumberWindow);
         RadioTwo: RemoveWindow (TBSIQ_R2_QSONumberWindow);
@@ -4037,6 +4052,10 @@ VAR Key, ExtendedKey: CHAR;
                                     NewBandMapEntry (CallWindowString, Frequency, 0, Mode, ThisIsADupe, Mult, BandMapDecayTime, True);
                                     DisablePutUpBandMapCall := False;
 
+                                    { Nov-2026: show who we are calling, as the space bar does }
+
+                                    ShowStationInformation (CallWindowString);
+
                                     SetTBSIQWindow (TBSIQ_ExchangeWindow);
 
                                     IF ExchangeWindowString = '' THEN
@@ -4274,6 +4293,39 @@ VAR Key, ExtendedKey: CHAR;
                     END; { of case Key }
                 END;
 
+            { Nov-2026: if we gave up on a station - typed or called it, then tuned away -
+              clear the call and exchange windows so we are ready for the next one (and the
+              band map can put up a call we tuned onto).  We remember where the call went
+              into the window; moving more than twice the band map guard band from there
+              (400 Hz by default) means we have left that station. }
+
+            IF CallWindowString = '' THEN
+                SAPCallFrequency := 0
+            ELSE
+                IF (SAPCallFrequency = 0) AND (Frequency <> 0) THEN
+                    SAPCallFrequency := Frequency
+                ELSE
+                    IF (SAPCallFrequency <> 0) AND (Frequency <> 0) AND
+                       (Abs (Frequency - SAPCallFrequency) > 2 * BandMapGuardBand) AND
+                       TBSIQ_CW_Engine.CWFinished (Radio) THEN
+                           BEGIN
+                           ExchangeWindowString := '';
+                           ExchangeWindowCursorPosition := 1;
+                           SetTBSIQWindow (TBSIQ_ExchangeWindow);
+                           ClrScr;
+
+                           CallWindowString := '';
+                           CallWindowCursorPosition := 1;
+                           SetTBSIQWindow (TBSIQ_CallWindow);
+                           ClrScr;
+
+                           SearchAndPounceStationCalled := False;
+                           SearchAndPounceExchangeSent := False;
+                           BandMapCallPutUp := '';
+                           DisablePutUpBandMapCall := False;
+                           SAPCallFrequency := 0;
+                           END;
+
             { Hand around if the band map is enabled }
 
             IF NOT BandMapEnable THEN Exit;                        { Go away }
@@ -4310,6 +4362,11 @@ VAR Key, ExtendedKey: CHAR;
 
             IF (ABS (BandMapBlinkingCallRecord^.Frequency - Frequency) <= BandMapGuardBand) THEN
                 BEGIN
+                { Nov-2026: show who it is as soon as the band map puts the call up.
+                  Done first - it writes in other windows - then back to the call window. }
+
+                ShowStationInformation (BandMapBlinkingCall);
+
                 SetTBSIQWindow (TBSIQ_ActiveWindow);  { Makes sure we are active }
                 CallWindowString := BandMapBlinkingCall;
                 ClrScr;
@@ -4829,6 +4886,7 @@ PROCEDURE QSOMachineObject.InitializeQSOMachine (KBFile: CINT;
     LastDisplayedQSONumberBand := NoBand;
     LocalInsertMode := InsertMode;                          { Need to get the global Insert Mode here }
     LastFrequency := 0;
+    SAPCallFrequency := 0;
     LastPartialCall := '';
     MarkTime (LastFunctionKeyTime);
     LastQSOState := QST_None;
