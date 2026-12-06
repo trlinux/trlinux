@@ -1137,6 +1137,37 @@ PROCEDURE BumpVFODown;
     END;
 
 
+VAR FreqLogLast1, FreqLogLast2: LONGINT;
+
+PROCEDURE LogRadioFrequency (Radio: RadioType; Freq: LONGINT);
+
+{ N6TR 2026-12: append "HH:MM:SS R1 1823410" to FREQLOG.TXT whenever a radio's
+  frequency changes, so contest audio clips can be cut from when the radio moved. }
+
+VAR FileWrite: TEXT;
+    RadioName: STRING;
+
+    BEGIN
+    IF Radio = RadioOne THEN
+        BEGIN
+        IF Freq = FreqLogLast1 THEN Exit;
+        FreqLogLast1 := Freq;
+        RadioName := 'R1';
+        END
+    ELSE
+        BEGIN
+        IF Freq = FreqLogLast2 THEN Exit;
+        FreqLogLast2 := Freq;
+        RadioName := 'R2';
+        END;
+
+    OpenFileForAppend (FileWrite, 'FREQLOG.TXT');
+    WriteLn (FileWrite, GetFullTimeString, ' ', RadioName, ' ', Freq);
+    Close (FileWrite);
+    END;
+
+
+
 FUNCTION GetRadioParameters (Radio: RadioType;
                              RadioInfoString: STRING;
                              Var Freq: LONGINT;
@@ -1182,6 +1213,7 @@ FUNCTION GetRadioParameters (Radio: RadioType;
         Freq := Freq + Radio2FrequencyAdder;
         END;
 
+    LogRadioFrequency (Radio, Freq);
     GetRadioParameters := True;
     END;
 

@@ -183,17 +183,67 @@ IMPLEMENTATION
 
 Uses keycode,linuxsound,xkb,sysutils,baseunix;
 
-PROCEDURE AppendDebugFile (Text: STRING);
+{ arduino.txt: a log of what TR asks the Arduino keyer to do.  One line per event,
+  'DD-MON-YY HH:MM:SS: text'.  The keyer is polled constantly, so polls are not
+  logged (they used to make the file grow by megabytes and cost CPU on every poll).
+  Sent CW is collected into one 'Sent: ...' line per message, written when the
+  text pauses for a second or before the next event is logged.  Dec 2026. }
+
+VAR DebugSentText: STRING;
+    DebugSentTime: TDateTime;
+    DebugSentStart: STRING;        { date/time of the first character of the message }
+
+PROCEDURE WriteStampedLine (Stamp: STRING; Text: STRING);
 
 VAR DebugFileWrite: TEXT;
 
     BEGIN
+    OpenFileForAppend (DebugFileWrite, 'arduino.txt');
+    WriteLn (DebugFileWrite, Stamp, ': ', Text);
+    Close (DebugFileWrite);
+    END;
+
+PROCEDURE WriteDebugLine (Text: STRING);
+
+    BEGIN
+    WriteStampedLine (GetDateString + ' ' + GetFullTimeString, Text);
+    END;
+
+PROCEDURE FlushDebugSentText;
+
+    BEGIN
+    IF DebugSentText <> '' THEN
+        BEGIN
+        WriteStampedLine (DebugSentStart, 'Sent: ' + DebugSentText);
+        DebugSentText := '';
+        END;
+    END;
+
+PROCEDURE AppendDebugFile (Text: STRING);
+
+    BEGIN
     IF ArduinoDebug THEN
         BEGIN
-        OpenFileForAppend (DebugFileWrite, 'arduino.txt');
-        WriteLn (DebugFileWrite, GetFullTimeString, ': ', Text);
-        Close (DebugFileWrite);
+        FlushDebugSentText;
+        WriteDebugLine (Text);
         END;
+    END;
+
+PROCEDURE DebugSentCharacter (Character: CHAR);
+
+    BEGIN
+    IF NOT ArduinoDebug THEN Exit;
+    IF Length (DebugSentText) >= 200 THEN FlushDebugSentText;
+    IF DebugSentText = '' THEN DebugSentStart := GetDateString + ' ' + GetFullTimeString;
+    DebugSentText := DebugSentText + Character;
+    DebugSentTime := Now;
+    END;
+
+PROCEDURE DebugSentIdleCheck;    { called from the keyer polls - cheap when idle }
+
+    BEGIN
+    IF (DebugSentText <> '') AND (Now - DebugSentTime > 1.0 / 86400.0) THEN
+        FlushDebugSentText;
     END;
 
 
@@ -901,7 +951,7 @@ PROCEDURE ArduinoKeyer.AddCharacterToBuffer (Character: char);
         IF KeyerInitialized THEN
             ArduinoKeyerPort.PutChar (Character);  { Just send it along }
 
-    AppendDebugFile ('AddCharacterToBuffer = ' + Character);
+    DebugSentCharacter (Character);
     END;
 
 
@@ -1009,7 +1059,7 @@ VAR ArduinoCount: INTEGER;
     ELSE
         GetCountsSinceLastCW := 0;  { what would be a better default? }
 
-    AppendDebugFile ('GetCountsSinceLastCW');
+    DebugSentIdleCheck;
     END;
 
 
@@ -1345,7 +1395,7 @@ FUNCTION ArduinoKeyer.PTTAssertedStill: BOOLEAN;
     ELSE
         PTTAssertedStill := False;
 
-    AppendDebugFile ('Called PTTAssertedStill');
+    DebugSentIdleCheck;
     END;
 
 
@@ -1443,6 +1493,7 @@ PROCEDURE ArduinoKeyer.FlushCWBuffer;
     END;
 
     BEGIN
-    ArduinoDebug := True;  { Set to true to get some debug data }
+    ArduinoDebug := True;  { arduino.txt event log (polls are not logged) }
+    DebugSentText := '';
     StopTransmissionPulseLength := 10;  { default 40 ms (Nov-2026: was 0, which sent no stop pulse at all) }
     END.

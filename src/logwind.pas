@@ -5143,6 +5143,7 @@ VAR StartBand, StopBand: BandType;
     WindowCall, BandMapCall: CallString;
     FreqString: Str20;
     DoBlink: INTEGER;
+    ShowCursorDupe: BOOLEAN;   { N6TR Dec 2026: dupe under the radio shown even with dupes off }
     Band: BandType;
     Mode: ModeType;
     TempString: Str20;
@@ -5349,9 +5350,13 @@ VAR StartBand, StopBand: BandType;
 
                        { Determine if this entry should be blinking (for non-CQ entries) }
 
+                       ShowCursorDupe := False;
+
                        IF (Abs (Frequency - BandMapCursorFrequency) <= BandMapGuardBand) AND
                           (Copy (BandMapCall, 1, 3) <> 'CQ/') THEN
                               BEGIN
+                              DoBlink := 0;
+
                               IF CallWindowShowAllSpots THEN {KK1L: 6.65}
                                  BEGIN
                                  DoBlink := Blink;
@@ -5378,6 +5383,14 @@ VAR StartBand, StopBand: BandType;
                                  FoundCursor := TRUE;
                                  IF NOT InEditBandMap THEN
                                    BandMapCursorData := BandMapEntryRecord; {KK1L: 6.65 allows EditBM entry at cursor}
+                                 END
+                              ELSE IF NOT InEditBandMap THEN
+                                 BEGIN
+                                 { N6TR Dec 2026: a dupe under the radio with dupes not displayed.
+                                   Show it blinking so the op knows who is there, but do NOT make
+                                   it the blinking call - it stays out of the call window. }
+                                 DoBlink := Blink;
+                                 ShowCursorDupe := True;
                                  END;
                               END
                           ELSE
@@ -5389,6 +5402,8 @@ VAR StartBand, StopBand: BandType;
                            IF MinutesLeft > (BandMapDecayTime * 0.83) THEN TextColor (Yellow + DoBlink) ELSE
                                IF MinutesLeft > (BandMapDecayTime * 0.5) THEN TextColor (LightBlue + DoBlink) ELSE
                                    TextColor (Blue + DoBlink);
+
+                       IF ShowCursorDupe THEN TextColor (Red + DoBlink);   { N6TR Dec 2026 }
 
                        Str (Frequency, FreqString);
                        Delete (FreqString, Length (FreqString) - 1, 2);
@@ -5405,7 +5420,7 @@ VAR StartBand, StopBand: BandType;
                              BEGIN
                              {KK1L: 6.64 check dupe display status before adding *}
                              {KK1L: 6.65 Moved Inc to inside because now all entries are processed}
-                             IF ((StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                             IF ((StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                                  BEGIN
                                  Write (FreqString, ' *', BandMapCall);
                                  Inc (NumberEntriesDisplayed);
@@ -5426,7 +5441,7 @@ VAR StartBand, StopBand: BandType;
                              BEGIN
                              {KK1L: 6.64 check dupe display status before adding x*}
                              {KK1L: 6.65 Moved Inc to inside because now all entries are processed}
-                             IF ((StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                             IF ((StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                                  BEGIN
                                  Write (FreqString, 'x*', BandMapCall);
                                  Inc (NumberEntriesDisplayed);
@@ -5462,7 +5477,7 @@ VAR StartBand, StopBand: BandType;
 
                    {KK1L: 6.65 Added the conditional Inc since I now allow all entries (displayed or}
                    {           otherwise) to enter the loop. This was for CallWindowShowAllSpots}
-                   IF ((BandMapEntryRecord^.StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                   IF ((BandMapEntryRecord^.StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                      Inc (CurrentCursor)
                    ELSE IF ((BandMapEntryRecord^.StatusByte AND $40) = 0) THEN
                      Inc (CurrentCursor);
