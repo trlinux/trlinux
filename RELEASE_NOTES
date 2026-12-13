@@ -18,6 +18,40 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - Band map mode (classic UI) for working through the band map with minimal
+   keystrokes.  Turn it on with Control-End (it stays on until Control-End or
+   ESC inside the band map, or you go back to CQ mode).  In the band map:
+     Arrows   move (Up is up the screen) and the radio follows the cursor
+     SPACE    jump to the next "new" spot: freshest color first (white, yellow,
+              light blue, blue), stations not already visited, /B beacons skipped
+     F1       call him (S&P) - cursor goes to the exchange window
+     RETURN   pick him (call window, S&P)
+     A-Z 0-9  a different station is there - start typing his call (S&P)
+     F9       send the S&P F9 message (usually ?) and stay in the band map
+     Alt-D/B/M/G  the old D/B/M/G toggles (letters now start a call)
+     Alt-X    exit the program
+   After a QSO is logged, or one ESC gives up on a station, TR goes back to the
+   band map on the next new spot - but only after the exchange has finished
+   sending.  Typing a call and space bar dupe checking a dupe also moves on.
+   F1/RETURN don't retune if you are already there (keeps a VFO tweak).
+   The clock keeps running and packet spots keep coming in while you are in
+   the band map.
+
+ - Skimmer/RBN spots carry the CW speed ("... 23 WPM CQ").  TR remembers the
+   latest speed for each call (saved in SPOTWPM.TXT) and when you pick a
+   station from the band map (F1 or RETURN) your CW speed is set to his.
+   Speeds under 10 or over 60 WPM are ignored.
+
+ - Type CLEARBANDMAP in the call window and press RETURN to clear the whole
+   band map.
+
+ - Band map dupe status is refreshed after the log is read in at startup.
+
+ - 2BSIQ: Control-End on a radio moves the band map focus to that radio first.
+
+ - Key logging: if a file named KEYLOG.TXT exists in the log directory, every
+   key TR reads is appended to it with a UTC timestamp (debugging aid).
+
  - Added PACKET IGNORE COUNTRIES = K, VE ...  Packet (cluster/skimmer) spots for
    the listed CTY country IDs are dropped before they reach the band map or the
    packet spot list.  Stations you put on the band map yourself are not affected.

@@ -6100,6 +6100,14 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
 
                     IF BandMapEnable THEN
                         BEGIN
+                        { Dec 2026: Control-End on this radio moves the bandmap focus
+                          to this radio first, so you pick from this radio's band
+                          (it used to show whichever radio had the focus, and RETURN
+                          could put this radio on the other radio's band). }
+
+                        RequestBandMap := True;
+                        TBSIQ_CheckBandMap;
+
                         EditBandMap (Radio);
                         ClearKeyCache := True;
 

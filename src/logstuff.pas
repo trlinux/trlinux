@@ -519,6 +519,7 @@ VAR
                                     Mode: ModeType);
     PROCEDURE SlowDown;
     PROCEDURE SpeedUp;
+    PROCEDURE SetSpeedFromBandMapPick;
 
     PROCEDURE StuffInit;
 
@@ -5016,6 +5017,24 @@ PROCEDURE StuffInit;
     END;
 
 
+
+PROCEDURE SetSpeedFromBandMapPick;
+
+{ Dec 2026: we just picked a station from the band map - if a spot told us
+  his CW speed, send at his speed. }
+
+VAR WPM: INTEGER;
+
+    BEGIN
+    IF BandMapCursorData = nil THEN Exit;
+    IF ActiveMode <> CW THEN Exit;
+    WPM := SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call));
+    IF (WPM < 10) OR (WPM > 60) THEN Exit;
+    SetSpeed (WPM);
+    DisplayCodeSpeed (CodeSpeed, CWEnabled, False, ActiveMode);
+    END;
+
+
 
 PROCEDURE SpeedUp;
 

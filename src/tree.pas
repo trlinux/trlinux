@@ -278,6 +278,7 @@ VAR CodeSpeed:  BYTE;
 
     FUNCTION  GetFullMicroTimeString: Str80;
     FUNCTION  GetFullTimeString: Str80;
+    PROCEDURE LogKeyNote (Note: STRING);
     FUNCTION  GetFullDateString: Str80;
     FUNCTION  GetIntegerTime: INTEGER;
 
@@ -4799,6 +4800,92 @@ FUNCTION NewKeyPressed: BOOLEAN;
         NewKeyPressed := KeyPressed;
     END;
 
+VAR KeyLogState: INTEGER = 0;   { 0 = not checked yet, 1 = on, 2 = off }
+
+FUNCTION KeyLogWanted: BOOLEAN;
+
+{ Dec 2026: key logging only happens if KEYLOG.TXT already exists in the
+  log directory (create an empty one to turn it on).  Checked once. }
+
+    BEGIN
+    IF KeyLogState = 0 THEN
+        IF fpAccess ('KEYLOG.TXT', F_OK) = 0 THEN KeyLogState := 1 ELSE KeyLogState := 2;
+    KeyLogWanted := KeyLogState = 1;
+    END;
+
+
+
+PROCEDURE LogKeyNote (Note: STRING);
+
+{ Dec 2026: a marker line in KEYLOG.TXT (if it exists) }
+
+VAR F: TEXT;
+
+    BEGIN
+    IF NOT KeyLogWanted THEN Exit;
+    IF OpenFileForAppend (F, 'KEYLOG.TXT') THEN
+        BEGIN
+        WriteLn (F, GetFullTimeString, ' -- ', Note);
+        Close (F);
+        END;
+    END;
+
+
+
+PROCEDURE LogKeyStroke (Key: CHAR; Extended: BOOLEAN);
+
+{ Dec 2026: every key TR reads goes to KEYLOG.TXT in the log directory with
+  a timestamp - only if KEYLOG.TXT already exists (create it to turn on). }
+
+VAR F: TEXT;
+    Name, Num: STRING;
+
+    BEGIN
+    IF NOT KeyLogWanted THEN Exit;
+    IF Key = Chr (0) THEN Exit;   { the first half of an extended key }
+
+    IF Extended THEN
+        CASE Key OF
+            Chr (59)..Chr (68): BEGIN Str (Ord (Key) - 58, Num); Name := 'F' + Num; END;
+            Chr ($85): Name := 'F11';
+            Chr ($86): Name := 'F12';
+            Chr (15):  Name := 'Shift-Tab';
+            Chr (71):  Name := 'Home';
+            Chr (72):  Name := 'Up';
+            Chr (73):  Name := 'PageUp';
+            Chr (75):  Name := 'Left';
+            Chr (77):  Name := 'Right';
+            Chr (79):  Name := 'End';
+            Chr (80):  Name := 'Down';
+            Chr (81):  Name := 'PageDown';
+            Chr (82):  Name := 'Insert';
+            Chr (83):  Name := 'Delete';
+            Chr (117): Name := 'Control-End';
+            Chr ($D):  Name := 'Control-Enter';
+            ELSE       BEGIN Str (Ord (Key), Num); Name := 'ext ' + Num; END;
+            END
+    ELSE
+        CASE Key OF
+            Chr ($1B): Name := 'ESC';
+            Chr ($D):  Name := 'RETURN';
+            Chr (9):   Name := 'TAB';
+            Chr (8):   Name := 'Backspace';
+            Chr (32):  Name := 'Space';
+            Chr (1)..Chr (7), Chr (10)..Chr (12), Chr (14)..Chr (26):
+                       Name := 'Control-' + Chr (Ord (Key) + 64);
+            Chr (33)..Chr (126): Name := Key;
+            ELSE       BEGIN Str (Ord (Key), Num); Name := 'code ' + Num; END;
+            END;
+
+    IF OpenFileForAppend (F, 'KEYLOG.TXT') THEN
+        BEGIN
+        WriteLn (F, GetFullTimeString, ' ', Name);
+        Close (F);
+        END;
+    END;
+
+
+
 FUNCTION NewReadKey: CHAR;
 
 { I am a little unsure why I am doing this instead of ReadKey }
@@ -4807,6 +4894,8 @@ VAR Key: CHAR;
 
     BEGIN
        Key := ReadKey;
+
+       LogKeyStroke (Key, ReadKeyAltState);
 
         IF ReadKeyAltState THEN
             BEGIN

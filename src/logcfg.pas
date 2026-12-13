@@ -122,6 +122,37 @@ FUNCTION ConfigurationOkay: BOOLEAN;
 
 
 
+PROCEDURE RefreshBandMapDupeStatus;
+
+{ Dec 2026: set or clear the dupe bit on every band map entry from the log
+  as it is now (dupe sheet + editable log), then redraw. }
+
+VAR Band: BandType;
+    Mode: ModeType;
+    Entry: BandMapEntryPointer;
+
+    BEGIN
+    FOR Band := Band160 TO Band2 DO
+        FOR Mode := CW TO FM DO
+            BEGIN
+            Entry := BandMapFirstEntryList [Band, Mode];
+
+            WHILE Entry <> nil DO
+                BEGIN
+                IF VisibleLog.CallIsADupe (BandMapExpandedString (Entry^.Call), Band, Mode) THEN
+                    Entry^.StatusByte := (Entry^.StatusByte OR $40) AND $7F   { dupe - can't be a mult }
+                ELSE
+                    Entry^.StatusByte := Entry^.StatusByte AND $BF;
+
+                Entry := Entry^.NextEntry;
+                END;
+            END;
+
+    DisplayBandMap;
+    END;
+
+
+
 PROCEDURE SetUpGlobalsAndInitialize;
 
 VAR FileWrite: TEXT;
@@ -275,6 +306,12 @@ VAR FileWrite: TEXT;
     ClrScr;
 
     VisibleLog.SetUpEditableLog;
+
+    { Dec 2026: BANDMAP.BIN was loaded before the last QSOs (.TMP) were - so
+      stations worked just before a restart showed as new.  Now that the
+      whole log is in, recheck every band map entry's dupe status. }
+
+    IF BandMapEnable THEN RefreshBandMapDupeStatus;
 
     IF DoingDomesticMults OR DoingDXMults OR DoingZoneMults THEN
         VisibleLog.ShowRemainingMultipliers;

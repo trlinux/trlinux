@@ -622,6 +622,27 @@ VAR TimeString, MultiString, MessageString: STRING;
 
 
 
+PROCEDURE BandMapReadSpots;
+
+{ Dec 2026: called from the sticky band map so spots come in while we sit there. }
+
+    BEGIN
+    Packet.CheckPacket;
+    END;
+
+
+
+PROCEDURE BandMapSendF9;
+
+{ Dec 2026: F9 pressed in the sticky band map - send the S&P F9 memory
+  (normally ?) and stay in the band map. }
+
+    BEGIN
+    SendFunctionKeyMessage (F9, SearchAndPounceOpMode);
+    END;
+
+
+
 FUNCTION WindowDupeCheck: BOOLEAN;
 
 { Returns TRUE if the call window has a dupe in it. }
@@ -1316,7 +1337,48 @@ VAR Key: CHAR;
 
                     ControlEnd:
                         BEGIN
+                        { Dec 2026: picking a station from the band map while auto-CQing now
+                          stops the CQ and goes to S&P with the call in the call window
+                          (it used to just tune the radio and leave you in CQ mode).
+                          Starts sticky band map mode, like Control-End elsewhere. }
+
+                        StickyBandMap := True;
+                        ShowStickyBandMapMessage;
+                        BandMapF9Hook := @BandMapSendF9;
+                        BandMapPacketHook := @BandMapReadSpots;
                         EditBandMap (NoRadio);
+                        IF BandMapAltXPending THEN      { Dec 2026: Alt-X from the band map }
+                            BEGIN
+                            BandMapAltXPending := False;
+                            ExitProgram;
+                            END;
+
+                        IF BandMapTypedChar <> Chr (0) THEN   { typed a call: S&P with it }
+                            BEGIN
+                            BandMapPickCall := BandMapTypedChar;
+                            BandMapTypedChar := Chr (0);
+                            BandMapEntryInCallWindow := False;
+                            FlushCWBufferAndClearPTT;
+                            RestorePreviousWindow;
+                            RemoveWindow (QuickCommandWindow);
+                            KeyPressedMemory := Chr (0);
+                            CheckNullKeys := EscapeKey;
+                            Exit;
+                            END;
+
+                        IF (BandMapCursorData <> nil) AND (NOT EscapeFromEditBandMap) AND
+                           (BandMapBand = BandMemory [ActiveRadio]) THEN
+                            BEGIN
+                            SetSpeedFromBandMapPick;   { Dec 2026 }
+                            BandMapPickCall := BandMapExpandedString (BandMapCursorData^.Call);
+                            FlushCWBufferAndClearPTT;
+                            RestorePreviousWindow;
+                            RemoveWindow (QuickCommandWindow);
+                            KeyPressedMemory := Chr (0);
+                            CheckNullKeys := EscapeKey;
+                            Exit;
+                            END;
+
                         SaveSetAndClearActiveWindow (QuickCommandWindow);
                         END;
 
@@ -2095,7 +2157,8 @@ VAR Result: INTEGER;
                    (WindowString <> BandMapBlinkingCall) AND
                    (BandMapBand = ActiveBand) AND
                    (OkayToPutUpBandMapCall) AND
-                   (BandMapCallWindowEnable) THEN
+                   (BandMapCallWindowEnable) AND
+                   NOT (StickyBandMap AND (WindowString <> '') AND NOT BandMapEntryInCallWindow) THEN  { Dec 2026: don't overwrite a typed call }
                        BEGIN
                        ShowStationInformation (BandMapBlinkingCall);
                        WindowString := BandMapBlinkingCall;
@@ -2568,10 +2631,27 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
     VFOString: Str80; {KK1L: 6.73 added VFOString}
     VFOChar: Char; {KK1L 6.73}
     RadioToSet: RadioType; {KK1L: 6.73}
+    StickyInjected: BOOLEAN;    { Dec 2026: sticky band map re-entry, acts like Control-End }
 
 
     BEGIN
     ExtendedKeyChar := Chr (0);
+    StickyInjected := False;
+
+    IF StickyBandMap THEN ShowStickyBandMapMessage;
+
+    { Dec 2026: F1 in the sticky band map - call the station we just picked
+      (same as RETURN with the call in the S&P call window) }
+
+    IF BandMapCallPending AND (OpMode = SearchAndPounceOpMode) THEN
+        BEGIN
+        BandMapCallPending := False;
+        IF (ActiveWindow = CallWindow) AND (WindowString <> '') THEN
+            BEGIN
+            KeyChar := CarriageReturn;
+            Exit;
+            END;
+        END;
 
     IF (ControlBMemory <> '') OR (OnDeckCall <> '') THEN
         BEGIN
@@ -2761,8 +2841,43 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
             IF (ParamCount > 0) AND (ParamStr (1) = 'EXIT') THEN ExitProgram;
 
-        UNTIL NewKeyPressed OR ReadInLog OR Debug;
+            { Dec 2026: going back to CQ mode ends sticky band map mode }
 
+            IF StickyBandMap AND (OpMode = CQOpMode) AND (BandMapPickCall = '') THEN
+                BEGIN
+                LogKeyNote ('band map mode ended - in CQ mode');
+                EndStickyBandMap;
+                END;
+
+        { Dec 2026: don't jump to the next station (QSY) until the exchange we
+          just sent with RETURN has finished going out. }
+
+        UNTIL NewKeyPressed OR ReadInLog OR Debug OR
+              (StickyBandMapPending AND NOT CWStillBeingSent) OR (BandMapPickCall <> '');
+
+        IF BandMapPickCall <> '' THEN   { Dec 2026: band map pick during auto-CQ - go to S&P }
+            BEGIN
+            IF ActiveWindow = CallWindow THEN
+                BEGIN
+                WindowString := BandMapPickCall;
+                BandMapPickCall := '';
+                ClrScr;
+                Write (WindowString);
+                KeyChar := TabKey;
+                Exit;
+                END;
+            BandMapPickCall := '';
+            END;
+
+        StickyInjected := False;
+
+        IF StickyBandMapPending AND NOT CWStillBeingSent THEN    { QSO logged or given up: back to the band map }
+            BEGIN
+            StickyBandMapPending := False;
+            StickyInjected := True;
+            KeyChar := NullKey;
+            END
+        ELSE
         IF NOT (ReadInLog OR Debug) THEN
             BEGIN
             KeyChar := Upcase (NewReadKey);
@@ -2899,6 +3014,20 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                           END
                       ELSE
                           BEGIN
+                          { Dec 2026: sticky band map - one ESC in the exchange window
+                            gives up on this station and goes to the next one }
+
+                          IF StickyBandMap AND (ActiveWindow = ExchangeWindow) AND
+                             (OpMode = SearchAndPounceOpMode) THEN
+                              BEGIN
+                              IF WindowString <> '' THEN EscapeDeletedExchangeEntry := WindowString;
+                              WindowString := '';
+                              ClrScr;
+                              StickyBandMapPending := True;
+                              InactiveRigCallingCQ := False;
+                              Exit;
+                              END;
+
                           IF WindowString = '' THEN
                               BEGIN
                               InactiveRigCallingCQ := False;
@@ -2909,6 +3038,12 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                               EscapeDeletedCallEntry := WindowString
                           ELSE
                               EscapeDeletedExchangeEntry := WindowString;
+
+                          { Dec 2026: giving up on a station in sticky band map mode }
+
+                          IF StickyBandMap AND (ActiveWindow = CallWindow) AND
+                             (OpMode = SearchAndPounceOpMode) THEN
+                                 StickyBandMapPending := True;
 
                           WindowString := '';
                           ClrScr;
@@ -3387,6 +3522,16 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                   ClrScr;
                   END;
 
+              IF (WindowString = 'CLEARBANDMAP') AND (ActiveWindow = CallWindow) THEN   { Dec 2026 }
+                  BEGIN
+                  WindowString := '';
+                  ClrScr;
+                  EndStickyBandMap;
+                  ClearBandMap;
+                  QuickDisplay ('Band map cleared.');
+                  Continue;
+                  END;
+
               { See if this is frequency command with a VFO A or B indicator }
 
               VFOString := WindowString;                   {KK1L: 6.73}
@@ -3476,7 +3621,10 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
           NullKey:    { Extended keys }
               BEGIN
-              ExtendedKeyChar := NewReadKey;
+              IF StickyInjected THEN
+                  ExtendedKeyChar := ControlEnd
+              ELSE
+                  ExtendedKeyChar := NewReadKey;
 
               CASE ExtendedKeyChar OF
 
@@ -3774,14 +3922,95 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                       END;
 
                   ControlEnd:
+                      IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) THEN
+                          BEGIN       { Dec 2026: Control-End again ends sticky mode }
+                          EndStickyBandMap;
+                          QuickDisplay ('Band map mode off');
+                          END
+                      ELSE
                       IF BandMapEnable THEN
                           BEGIN
+                          IF StickyInjected THEN
+                              SetBandMapCursorAfter (StickyBandMapFreq)
+                          ELSE
+                              StickyBandMap := True;
+
+                          ShowStickyBandMapMessage;
+                          BandMapF9Hook := @BandMapSendF9;
+                          BandMapPacketHook := @BandMapReadSpots;
                           EditBandMap (NoRadio);
+                          IF BandMapAltXPending THEN      { Dec 2026: Alt-X from the band map }
+                              BEGIN
+                              BandMapAltXPending := False;
+                              ExitProgram;
+                              END;
+                          ShowStickyBandMapMessage;
+
+                          { Dec 2026: a letter/digit typed in the band map - someone else is
+                            on this frequency.  Start his call in the S&P call window. }
+
+                          IF BandMapTypedChar <> Chr (0) THEN
+                              BEGIN
+                              BandMapCall := BandMapTypedChar;
+                              BandMapTypedChar := Chr (0);
+                              IF OpMode = SearchAndPounceOpMode THEN
+                                  LogKeyNote ('typed ' + BandMapCall + ' - S&P')
+                              ELSE
+                                  LogKeyNote ('typed ' + BandMapCall + ' - CQ mode, TAB to S&P');
+                              BandMapEntryInCallWindow := False;
+
+                              IF ActiveWindow = CallWindow THEN
+                                  BEGIN
+                                  WindowString := BandMapCall;
+                                  ClrScr;
+                                  Write (WindowString);
+
+                                  IF OpMode <> SearchAndPounceOpMode THEN
+                                      BEGIN
+                                      KeyChar := TabKey;   { CQ mode: TAB takes us to S&P with it }
+                                      Exit;
+                                      END;
+                                  END
+                              ELSE
+                                  BEGIN
+                                  { We came in from the exchange window (e.g. after calling
+                                    someone).  Clear the exchange, replace whatever call is in
+                                    the call window with the typed character, and send the
+                                    cursor up there (S&P treats Up in the exchange window as
+                                    "go to the call window"). }
+
+                                  ClrScr;
+                                  WindowString := '';
+                                  ExchangeWindowCursorPosition := 1;
+
+                                  CallWindowString := BandMapCall;
+                                  RestorePreviousWindow;
+                                  ClrScr;
+                                  Write (CallWindowString);
+                                  ActivateExchangeWindow;
+
+                                  IF OpMode <> SearchAndPounceOpMode THEN
+                                      BEGIN       { CQ mode exchange window - go S&P with it }
+                                      RemoveWindow (ExchangeWindow);
+                                      ResetSavedWindowListAndPutUpCallWindow;
+                                      ClrScr;
+                                      Write (CallWindowString);
+                                      KeyChar := TabKey;
+                                      Exit;
+                                      END;
+
+                                  KeyChar := NullKey;
+                                  ExtendedKeyChar := UpArrow;
+                                  Exit;
+                                  END;
+                              END;
 
                           {KK1L: 6.65 Added NOT EscapeFromEditBandMap to not display call in window on escape}
                           IF (BandMapCursorData <> nil) AND (NOT EscapeFromEditBandMap) THEN
                               WITH BandMapCursorData^ DO
                                   BEGIN
+                                  SetSpeedFromBandMapPick;   { Dec 2026: his speed from the spot }
+
                                   { Fix up the windows }
 
                                   BandMapCall := BandMapExpandedString (Call);
@@ -3793,9 +4022,17 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           WindowString := BandMapCall;
                                           ClrScr;
                                           Write (WindowString);
+
+                                          IF BandMapCallPending THEN   { Dec 2026: F1 in the band map - call him }
+                                              BEGIN
+                                              BandMapCallPending := False;
+                                              KeyChar := CarriageReturn;
+                                              Exit;
+                                              END;
                                           END
                                       ELSE
                                           BEGIN
+                                          BandMapCallPending := False;   { F1 from the exchange window acts like RETURN }
                                           ClrScr;
                                           WindowString := '';
                                           ExchangeWindowCursorPosition := 1;
@@ -3829,10 +4066,28 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           Exit;
                                           END
                                       ELSE
-                                          Begin
-                                          Tone.DoABeep (Single);
-                                          QuickDisplay ('Please ESCAPE out of this QSO before using bandmap');
-                                          END;
+                                          IF StickyBandMap AND (BandMapBand = BandMemory [ActiveRadio]) THEN
+                                              BEGIN
+                                              { Dec 2026: CQ mode with the exchange window open (Down
+                                                arrow in the call window does that).  In band map mode
+                                                just drop the exchange and go S&P with the pick. }
+
+                                              ClrScr;
+                                              WindowString := '';
+                                              CallWindowString := BandMapCall;
+                                              RemoveWindow (ExchangeWindow);
+                                              ResetSavedWindowListAndPutUpCallWindow;
+                                              ClrScr;
+                                              Write (CallWindowString);
+                                              ExchangeHasBeenSent := False;
+                                              KeyChar := TabKey;
+                                              Exit;
+                                              END
+                                          ELSE
+                                              Begin
+                                              Tone.DoABeep (Single);
+                                              QuickDisplay ('Please ESCAPE out of this QSO before using bandmap');
+                                              END;
                                   END;
                           END;
 
@@ -4772,7 +5027,24 @@ VAR Key, ExtendedKey: CHAR;
                     ELSE
                         IF (Length (CallWindowString) > 0) AND SpaceBarDupeCheckEnable THEN
                             BEGIN
-                            WindowDupeCheck;
+                            { Dec 2026: sticky band map mode - a dupe goes straight on to the
+                              next station (the dupe check also put him on the band map as a
+                              dupe at this frequency). }
+
+                            IF WindowDupeCheck AND StickyBandMap THEN
+                                BEGIN
+                                QuickDisplay (CallWindowString + ' is a dupe - next station');
+                                EscapeDeletedCallEntry := CallWindowString;
+                                CallWindowString := '';
+                                ClrScr;
+                                IF ExchangeWindowString <> '' THEN
+                                    BEGIN
+                                    ExchangeWindowString := '';
+                                    SaveSetAndClearActiveWindow (ExchangeWindow);
+                                    RestorePreviousWindow;
+                                    END;
+                                StickyBandMapPending := True;
+                                END;
 
                             { See if this was a dupe and we want the same behavior as above }
 
@@ -5063,7 +5335,8 @@ ControlEnterCommand1:
                                            ReceivedData) THEN
                             BEGIN
                             ReceivedData.SearchAndPounce := True;
-                            LogContact (ReceivedData);   { This will log multiple domestic QTHs }
+                            LogContact (ReceivedData); IF StickyBandMap THEN BEGIN StickyBandMapFreq := DisplayedFrequency; StickyBandMapPending := True; END;  {Dec 2026}
+                        { This will log multiple domestic QTHs }
                             ShowStationInformation (ReceivedData.Callsign);
                             UpdateTotals;
 
@@ -5321,7 +5594,8 @@ ControlEnterCommand2:
                                        ReceivedData) THEN
                         BEGIN
                         ReceivedData.SearchAndPounce := True;
-                        LogContact (ReceivedData);  { This will log multiple domestic QTHs }
+                        LogContact (ReceivedData); IF StickyBandMap THEN BEGIN StickyBandMapFreq := DisplayedFrequency; StickyBandMapPending := True; END;  {Dec 2026}
+                        { This will log multiple domestic QTHs }
                         ShowStationInformation (ReceivedData.Callsign);
                         UpdateTotals;
 

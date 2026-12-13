@@ -958,6 +958,8 @@ PROCEDURE PacketObject.ProcessPacketSpot (DXSpot: DXSpotType);
 
 VAR MultString: Str20;
     Mult: BOOLEAN;
+    SpeedString: Str80;
+    SpotWPM, SpeedCode: INTEGER;
 
     BEGIN
     IF NOT ReceiveSpots THEN Exit;
@@ -965,6 +967,19 @@ VAR MultString: Str20;
 
     WITH DXSpot DO
         BEGIN
+        { Dec 2026: skimmer/RBN spots carry the CW speed ("... 23 WPM ...").
+          Remember it so picking him from the band map sets our speed. }
+
+        IF Pos (' WPM', Notes) > 0 THEN
+            BEGIN
+            SpeedString := Copy (Notes, 1, Pos (' WPM', Notes) - 1);
+            GetRidOfPostcedingSpaces (SpeedString);
+            WHILE Pos (' ', SpeedString) > 0 DO
+                Delete (SpeedString, 1, Pos (' ', SpeedString));
+            Val (SpeedString, SpotWPM, SpeedCode);
+            IF SpeedCode = 0 THEN RememberSpotSpeed (Call, SpotWPM);
+            END;
+
         { PACKET IGNORE COUNTRIES - drop spots of these countries (e.g. K so a W
           doing CQ WW doesn't see zero point USA stations).  Only spots coming in
           from packet are affected - stations you put on the band map yourself stay. }
