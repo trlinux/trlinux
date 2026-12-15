@@ -18,6 +18,19 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - ESCAPE now stops a K3/K4 voice keyer message started with an SRS radio
+   command (e.g. CQ SSB MEMORY F1 = SRS=SW17;) - classic UI and 2BSIQ (each
+   radio's ESCAPE stops that radio).  TR sends the radio RX;.  For 2 seconds
+   after the SRS command TR assumes you are transmitting, then it goes by the
+   radio's TX status.  The first ESCAPE only stops the message; ESCAPE also
+   stops the message when it ends auto-CQ.  Not while the 2BSIQ footswitch is
+   pressed.
+
+ - AUTO DISPLAY DUPE QSO now works in 2BSIQ: a dupe check that finds a dupe
+   shows the previous QSO(s) with him in the editable log window.  If he is
+   one of the last few QSOs (not yet in the .DAT file) the editable log is left
+   up - it shows him.
+
  - Band map mode (classic UI) for working through the band map with minimal
    keystrokes.  Turn it on with Control-End (it stays on until Control-End or
    ESC inside the band map, or you go back to CQ mode).  In the band map:
@@ -84,6 +97,9 @@ tr2b_branch - Nov-2026 (not yet released)
    that shows them in two large windows.
 
  - STOP TRANSMISSION PULSE LENGTH can now also be set from the ControlJ menu.
+   The default is now 10 (40 ms).  It used to be 0, which sent no stop pulse at
+   all, so the 2BSIQ SSB footswitch mode didn't stop the other radio's message
+   unless you set it.
 
 0.62 - Released 10-Mar-2026
 

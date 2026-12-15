@@ -238,6 +238,7 @@ VAR
     AskIfContestOver:       BOOLEAN;
     AutoCallTerminate:      BOOLEAN;
     AutoDisplayDupeQSO:     BOOLEAN;
+    PreviousDupeQSOsFound:  INTEGER;   { Dec 2026: lines ShowPreviousDupeQSOs found in the log file }
     AutoQSLCount:           BYTE;
     AutoQSLInterval:        BYTE;
     AutoQSONumberDecrement: BOOLEAN;
@@ -5061,6 +5062,7 @@ VAR FileString: Str80;
     FileRead: TEXT;
 
     BEGIN
+    PreviousDupeQSOsFound := 0;
     IF Call = '' THEN Exit;
 
     Call := UpperCase (Call);
@@ -5079,7 +5081,10 @@ VAR FileString: Str80;
             IF Pos (Call, FileString) > 0 THEN
                 IF ((Band = GetLogEntryBand (FileString)) OR NOT QSOByBand) AND
                    ((Mode = GetLogEntryMode (FileString)) OR NOT QSOByMode) THEN
+                       BEGIN
                        WriteLn (FileString);
+                       Inc (PreviousDupeQSOsFound);
+                       END;
 
             END;
         END;

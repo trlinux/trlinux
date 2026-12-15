@@ -1480,6 +1480,55 @@ VAR Key: CHAR;
     END;
 
 
+VAR LastPhoneSRSTime: TimeRecord;     { Dec 2026: when an SRS radio command was sent on phone }
+    PhoneSRSSent:     BOOLEAN = False;
+    LastVoiceStopTime: TimeRecord;     { when ESCAPE last sent RX; }
+    VoiceStopSent:    BOOLEAN = False;
+
+
+
+FUNCTION StopRadioVoiceMessage: BOOLEAN;
+
+{ Dec 2026: ESCAPE on phone stops a K3/K4 voice message that was started with
+  an SRS radio command (e.g. SRS=SW17;).  TR's own DVK flag doesn't know about
+  those, so: for 2 seconds after the SRS command assume we are transmitting
+  (the radio is slow to report TX), after that ask the radio.  Returns TRUE if
+  it sent RX; - the ESCAPE was used up stopping the message. }
+
+VAR Transmitting: BOOLEAN;
+    RadioType: InterfacedRadioType;
+
+    BEGIN
+    StopRadioVoiceMessage := False;
+    IF ActiveMode <> Phone THEN Exit;
+
+    IF ActiveRadio = RadioOne THEN RadioType := Radio1Type ELSE RadioType := Radio2Type;
+    IF (RadioType <> K3) AND (RadioType <> K4) THEN Exit;
+
+    { Right after we stopped a message, the radio's TX status is stale (it
+      comes from a poll) and would say we are still talking - ignore it for
+      3 seconds so the next ESCAPEs work normally.  A new SRS message still counts. }
+
+    IF VoiceStopSent AND (ElaspedSec100 (LastVoiceStopTime) < 300) THEN
+        Transmitting := PhoneSRSSent AND (ElaspedSec100 (LastPhoneSRSTime) < 200)
+    ELSE
+        Transmitting := (PhoneSRSSent AND (ElaspedSec100 (LastPhoneSRSTime) < 200)) OR K3IsStillTalking;
+
+    IF NOT Transmitting THEN Exit;
+
+    IF ActiveRadio = RadioOne THEN
+        rig1.directcommand ('RX;')
+    ELSE
+        rig2.directcommand ('RX;');
+
+    PhoneSRSSent := False;
+    MarkTime (LastVoiceStopTime);
+    VoiceStopSent := True;
+    StopRadioVoiceMessage := True;
+    END;
+
+
+
 PROCEDURE AutoCQResume (SkipFirstMessage: BOOLEAN);
 
 { Not sure what SkipFirstMessage ever gets used for - no calls to it seem
@@ -1577,6 +1626,7 @@ VAR CQMemory, SendChar: CHAR;
                 IF CheckNullKeys = EscapeKey THEN
                     BEGIN
                     IF DVKEnable THEN StartDVK(0); {KK1L: 6.71b Kill DVK}
+                    StopRadioVoiceMessage;   { Dec 2026: and a K4/K3 SRS voice message }
                     Exit;
                     END;
 
@@ -2496,6 +2546,12 @@ VAR FileName, CommandString: Str40;
                 rig1.directcommand(filename)
             else
                 rig2.directcommand(filename);
+
+            IF ActiveMode = Phone THEN    { Dec 2026: probably started a voice message }
+                BEGIN
+                MarkTime (LastPhoneSRSTime);
+                PhoneSRSSent := True;
+                END;
             END;
 
         IF CommandString = 'SRS1' THEN
@@ -2970,6 +3026,8 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
           EscapeKey:
               BEGIN
               OkayToPutUpBandMapCall := False;  { We don't want someone overriding my escape }
+
+              IF StopRadioVoiceMessage THEN Continue;   { Dec 2026: stopped a K4/K3 voice message }
 
               //quick and dirty escape kills rtty -- also backs up one step, but
               //that's why it's dirty
@@ -5934,6 +5992,8 @@ VAR Key, TempKey, ExtendedKey : CHAR;
 
                         EscapeKey:
                             BEGIN
+                            IF StopRadioVoiceMessage THEN     { Dec 2026 }
+                            ELSE
                             IF ((ActiveMode = CW) AND CWStillBeingSent) OR
                                ((ActiveMode = Phone) AND (DVKMessagePlaying)) THEN
                                 BEGIN
@@ -5999,6 +6059,8 @@ VAR Key, TempKey, ExtendedKey : CHAR;
 
             EscapeKey:
                 BEGIN
+                IF StopRadioVoiceMessage THEN     { Dec 2026 }
+                ELSE
                 IF ((ActiveMode = CW) AND CWStillBeingSent) OR
                    ((ActiveMode = Phone) AND (DVKMessagePlaying)) THEN
                        BEGIN

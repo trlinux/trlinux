@@ -122,6 +122,8 @@ TYPE
         DupeShown: BOOLEAN;
         DupeShownCallsign: CallString;
         DupeShownTime: TimeRecord;
+        VoiceStopTime: TimeRecord;    { Dec 2026: when ESCAPE last sent RX; }
+        VoiceStopSent: BOOLEAN;
 
         ExchangeWindowIsUp: BOOLEAN;
         ExchangeWindowString: STRING;
@@ -870,6 +872,21 @@ VAR MultString: Str40;
         DupeShownCallsign := CallWindowString;
         MarkTime (DupeShownTime);
         DisplayEditableLog (VisibleLog.LogEntries);
+
+        { Dec 2026: AUTO DISPLAY DUPE QSO now works in 2BSIQ (George K5TR, SS) -
+          show the earlier QSO(s) with him in the editable log window.  The last
+          few QSOs are only in the editable log (not yet in the .DAT), so if
+          none were found in the file, put the editable log back - it shows him. }
+
+        IF AutoDisplayDupeQSO THEN
+            BEGIN
+            ShowPreviousDupeQSOs (CallWindowString, Band, Mode);
+
+            IF PreviousDupeQSOsFound = 0 THEN
+                DisplayEditableLog (VisibleLog.LogEntries)
+            ELSE
+                EditableLogDisplayed := True;   { leave it up until SCP needs the window }
+            END;
 
         { Panic delete if I pressed F1 by mistake }
 
@@ -5744,6 +5761,35 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                     ActionRequired := QSOState = QST_AutoStartSending;
                     Exit;
                     END;
+
+            { Dec 2026 (George K5TR): on phone, ESCAPE stops a voice keyer message
+              this radio is playing - same as it stops CW.  Elecraft only (RX; ends
+              the transmission, as the dueling CQ code already uses).  Not while
+              the footswitch is down - that is the op talking. }
+
+            { Right after a stop, the radio's TX status is stale (it comes from a
+              poll) - for 3 seconds only a newly started message (TransmitCountdown)
+              counts, so the next ESCAPEs work normally. }
+
+            IF VoiceStopSent AND (ElaspedSec100 (VoiceStopTime) >= 300) THEN
+                VoiceStopSent := False;
+
+            IF (Mode = Phone) AND ((RadioInterfaced = K4) OR (RadioInterfaced = K3)) AND
+               (NOT TBSIQ_FootSwitchPressed) AND
+               ((VoiceStopSent AND (TransmitCountdown > 0)) OR
+                ((NOT VoiceStopSent) AND IAmTransmitting)) THEN
+                BEGIN
+                CASE Radio OF
+                    RadioOne: rig1.directcommand ('RX;');
+                    RadioTwo: rig2.directcommand ('RX;');
+                    END;
+
+                TransmitCountdown := 0;
+                MarkTime (VoiceStopTime);
+                VoiceStopSent := True;
+                ActionRequired := False;
+                Exit;
+                END;
 
            { If there is no CW to be stopped / deleted, then the next thing the ESCAPE key will
               do is erase whatever data is in the current window }
