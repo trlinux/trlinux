@@ -5447,6 +5447,29 @@ VAR BandMapEntryRecord: BandMapEntryPointer;
 
 
 
+PROCEDURE WriteBandMapMultMarker;
+
+{ Dec 2026 (George K5TR): the mult marker used to be a small 'm' in the
+  entry's own (aging) color - hard to spot.  Now a white M on red, which
+  stands out on any band map background and doesn't fade. }
+
+VAR SavedAttr: BYTE;
+
+    BEGIN
+    SavedAttr := TextAttr;
+    TextBackground (Red);
+
+    IF (SavedAttr AND Blink) <> 0 THEN    { entry under the radio blinks - so does the M }
+        TextColor (White + Blink)
+    ELSE
+        TextColor (White);
+
+    Write ('M');
+    TextAttr := SavedAttr;
+    END;
+
+
+
 PROCEDURE DisplayBandMap;
 
 VAR StartBand, StopBand: BandType;
@@ -5744,7 +5767,7 @@ VAR StartBand, StopBand: BandType;
                              ELSE
                                  IF (StatusByte AND $80) <> 0 THEN
                                      BEGIN
-                                     Write (FreqString, ' m', BandMapCall);
+                                     BEGIN Write (FreqString, ' '); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
                                      END
                                  ELSE IF (StatusByte AND $40 = 0) THEN  {KK1L: 6.65 Added IF}
@@ -5765,7 +5788,7 @@ VAR StartBand, StopBand: BandType;
                              ELSE
                                  IF (StatusByte AND $80) <> 0 THEN
                                      BEGIN
-                                     Write (FreqString, 'xm', BandMapCall);
+                                     BEGIN Write (FreqString, 'x'); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
                                      END
                                  ELSE IF (StatusByte AND $40 = 0) THEN  {KK1L: 6.65 Added IF}
@@ -5952,7 +5975,7 @@ VAR FreqString: Str10;
                     Write (FreqString, ' *', BandMapCall)
                 ELSE
                     IF (StatusByte AND $80) <> 0 THEN
-                        Write (FreqString, ' m', BandMapCall)
+                        BEGIN Write (FreqString, ' '); WriteBandMapMultMarker; Write (BandMapCall); END
                     ELSE
                         Write (FreqString, '  ', BandMapCall);
                 END
@@ -5962,7 +5985,7 @@ VAR FreqString: Str10;
                     Write (FreqString, 'x*', BandMapCall)
                 ELSE
                     IF (StatusByte AND $80) <> 0 THEN
-                        Write (FreqString, 'xm', BandMapCall)
+                        BEGIN Write (FreqString, 'x'); WriteBandMapMultMarker; Write (BandMapCall); END
                     ELSE
                         Write (FreqString, 'x ', BandMapCall);
 

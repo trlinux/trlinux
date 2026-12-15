@@ -2779,6 +2779,8 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
             CheckEverything (KeyChar, WindowString);
 
+            millisleep;   { Dec 2026: this loop never slept - about 1 ms, and runs the timer work }
+
             { Okay - this is a bit of a hack - but I am not smart enough to figure
               out how Footsw worked }
 

@@ -225,6 +225,8 @@ TYPE
         PROCEDURE SetUpNextQSONumber;
 
         FUNCTION  IAmTransmitting: BOOLEAN;
+        FUNCTION  NonTransmitFunctionKey (FKey: CHAR; VAR Msg: STRING): BOOLEAN;
+        FUNCTION  FunctionKeyCommand (FKey: CHAR; VAR Msg: STRING): STRING;
 
         PROCEDURE InitializeQSOMachine (KBFile: CINT;
                                         RadioID: RadioType;
@@ -2495,6 +2497,7 @@ PROCEDURE QSOMachineObject.PTTTest;
 PROCEDURE QSOMachineObject.CheckQSOStateMachine;
 
 VAR Key, ExtendedKey: CHAR;
+    NonTXMessage: STRING;   { Dec 2026 }
     ExpandedString, TempString, InitialExchange, Message, WindowString: STRING;
     QSONumberString: STr20;
     ThisIsADupe, ActionRequired: BOOLEAN;
@@ -2671,6 +2674,17 @@ VAR Key, ExtendedKey: CHAR;
       yet - but basically I am trying to lock out anything being done if both rigs
       are not on CW - and there is ActionRequired while the other transmitter is
       busy sending.  }
+
+    { Dec 2026: a function key that only sends a non-transmit command to the
+      SO2R box (headphones) runs now - before the transmit lockout below and
+      without any of the transmit setup in SendFunctionKeyMessage. }
+
+    IF ActionRequired AND (Key = NullKey) AND NonTransmitFunctionKey (ExtendedKey, NonTXMessage) THEN
+        BEGIN
+        ExpandCrypticString (NonTXMessage);
+        ActionRequired := False;
+        Exit;
+        END;
 
     IF ActionRequired AND DisableTransmitting THEN
         BEGIN
@@ -5486,6 +5500,95 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
     Dest: BYTE;
     BandMapCall, PacketSpotCall: CallString;
     FirstString: STRING;
+    BandMapCommand: STRING;          { Dec 2026 }
+    SavedActiveRadio: RadioType;
+    FoundEntry: BOOLEAN;
+
+    PROCEDURE PutUpBandMapPick;
+
+    { Dec 2026: BandMapCursorData is a station picked from the band map (by
+      Control-End or a NEXT...BANDMAP F-key) - put him in this radio's call
+      window, going to S&P if needed.  Moved here from the Control-End code. }
+
+        BEGIN
+        WITH BandMapCursorData^ DO
+            BEGIN
+                BandMapCall := BandMapExpandedString (Call);
+
+                { Attempt in Nov 2024 to make entry go away
+                  when tuning away }
+
+                BandMapCallPutUp := BandMapCall;
+
+                { If we are in Search and Pounce - we need to put the
+                  callsign into the call window and set things up to
+                  call this station with a RETURN.  We should also
+                  clear out the exchange window. }
+
+                IF (QSOState = QST_SearchAndPounce) THEN
+                    BEGIN
+                    IF TBSIQ_ActiveWindow = TBSIQ_CallWindow THEN
+                        BEGIN
+                        SwapWindows;
+                        ClrScr;
+                        ExchangeWindowString := '';
+                        ExchangeWindowCursorPosition := 1;
+                        SwapWindows;
+                        ClrScr;
+                        CallWindowString := BandMapCall;
+                        WindowString := BandMapCall;
+                        ClrScr;
+                        Write (CallWindowString);
+                        END
+                    ELSE
+                        BEGIN   { Not CallWindow - clear exchange window }
+                        ClrScr;
+                        ExchangeWindowString := '';
+                        ExchangeWindowCursorPosition := 1;
+                        SwapWindows;
+                        ClrScr;
+                        CallWindowString := BandMapCall;
+                        WindowString := BandMapCall;
+                        Write (CallWindowString);
+
+                        { Leave cursor in call window }
+                        END;
+                    END
+                ELSE
+                    BEGIN
+                    { Not in S&P - we should go into S&P and put the
+                      call into the call window }
+
+                    IF (TBSIQ_ActiveWindow = TBSIQ_CallWindow) THEN
+                        BEGIN
+                        RemoveExchangeWindow;
+                        CallWindowString := BandMapCall;
+                        ClrScr;
+                        Write (CallWindowString);
+                        WindowString := CallWindowString;
+                        KeyChar := TabKey;
+                        ActionRequired := True;
+                        END
+                    ELSE
+                        BEGIN
+                        SwapWindows;
+                        RemoveExchangeWindow;
+                        KeyChar := TabKey;
+                        ActionRequired := True;
+                        END;
+
+                    CallWindowString := BandMapCall;
+                    ClrScr;
+                    Write (CallWindowString);
+                    WindowString := CallWindowString;
+                    CallWindowCursorPosition := Length (WindowString) + 1;
+                    END;
+
+
+            END;
+        END;
+
+
 
     BEGIN
     BeSilent := False;   { Set this TRUE when exiting if you don't want CW sent }
@@ -6124,6 +6227,64 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
             BEGIN
             ExtendedKeyChar := TBSIQ_ReadKey (Radio);
 
+            { Dec 2026 (George K5TR): F-key memories with NEXTBANDMAP,
+              NEXTDISPLAYEDBANDMAP, NEXTMULTBANDMAP or NEXTMULTDISPLAYEDBANDMAP
+              work in 2BSIQ: they go to the next band map station for THIS
+              keyboard's radio and put him up in S&P, like a Control-End pick.
+              (The shared command code used ActiveRadio/ActiveBand and the
+              classic windows.)  No transmit lockout - nothing is sent. }
+
+            IF BandMapEnable THEN
+                BEGIN
+                BandMapCommand := FunctionKeyCommand (ExtendedKeyChar, Message);
+
+                IF (BandMapCommand = 'NEXTBANDMAP') OR (BandMapCommand = 'NEXTDISPLAYEDBANDMAP') OR
+                   (BandMapCommand = 'NEXTMULTBANDMAP') OR (BandMapCommand = 'NEXTMULTDISPLAYEDBANDMAP') THEN
+                    BEGIN
+                    ActionRequired := False;
+                    ExtendedKeyChar := Chr (0);
+
+                    IF (QSOState = QST_CQWaitingForExchange) OR
+                       (QSOState = QST_CQExchangeBeingSent) OR
+                       (QSOState = QST_CQExchangeBeingSentAndExchangeWindowUp) THEN
+                           BEGIN
+                           RadioQuickDisplay ('Finish or exit this QSO first');
+                           RadioQuickDisplayTimeout := 5;
+                           Exit;
+                           END;
+
+                    RequestBandMap := True;     { band map focus to this radio }
+                    TBSIQ_CheckBandMap;
+
+                    { The Next... routines search from, and tune, ActiveRadio }
+
+                    SavedActiveRadio := ActiveRadio;
+                    ActiveRadio := Radio;
+                    CommandUseInactiveRadio := False;
+
+                    IF BandMapCommand = 'NEXTBANDMAP' THEN
+                        FoundEntry := NextNonDupeEntryInBandMap (Band, Mode)
+                    ELSE IF BandMapCommand = 'NEXTDISPLAYEDBANDMAP' THEN
+                        FoundEntry := NextNonDupeEntryInDisplayedBandMap (Band, Mode)
+                    ELSE IF BandMapCommand = 'NEXTMULTBANDMAP' THEN
+                        FoundEntry := NextMultiplierEntryInBandMap (Band, Mode)
+                    ELSE
+                        FoundEntry := NextMultiplierEntryInDisplayedBandMap (Band, Mode);
+
+                    ActiveRadio := SavedActiveRadio;
+
+                    IF NOT FoundEntry OR (BandMapCursorData = nil) THEN
+                        BEGIN
+                        RadioQuickDisplay ('No band map entry to go to');
+                        RadioQuickDisplayTimeout := 5;
+                        Exit;
+                        END;
+
+                    PutUpBandMapPick;
+                    Exit;
+                    END;
+                END;
+
             { Many Altkeys that hardly ever get used are currently not here. See the
               WindowEditor in LOGSUBS2.PAS if you want to put some of them back in }
 
@@ -6160,84 +6321,10 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                         { Let's see if someone selected a callsign from the bandmap }
 
                         IF (BandMapCursorData <> nil) AND (NOT EscapeFromEditBandMap) THEN
-
-                            { We have a callsign from the bandmap to process }
-
-                            WITH BandMapCursorData^ DO
-                                BEGIN
-                                BandMapCall := BandMapExpandedString (Call);
-
-                                { Attempt in Nov 2024 to make entry go away
-                                  when tuning away }
-
-                                BandMapCallPutUp := BandMapCall;
-
-                                { If we are in Search and Pounce - we need to put the
-                                  callsign into the call window and set things up to
-                                  call this station with a RETURN.  We should also
-                                  clear out the exchange window. }
-
-                                IF (QSOState = QST_SearchAndPounce) THEN
-                                    BEGIN
-                                    IF TBSIQ_ActiveWindow = TBSIQ_CallWindow THEN
-                                        BEGIN
-                                        SwapWindows;
-                                        ClrScr;
-                                        ExchangeWindowString := '';
-                                        ExchangeWindowCursorPosition := 1;
-                                        SwapWindows;
-                                        ClrScr;
-                                        CallWindowString := BandMapCall;
-                                        WindowString := BandMapCall;
-                                        ClrScr;
-                                        Write (CallWindowString);
-                                        END
-                                    ELSE
-                                        BEGIN   { Not CallWindow - clear exchange window }
-                                        ClrScr;
-                                        ExchangeWindowString := '';
-                                        ExchangeWindowCursorPosition := 1;
-                                        SwapWindows;
-                                        ClrScr;
-                                        CallWindowString := BandMapCall;
-                                        WindowString := BandMapCall;
-                                        Write (CallWindowString);
-
-                                        { Leave cursor in call window }
-                                        END;
-                                    END
-                                ELSE
-                                    BEGIN
-                                    { Not in S&P - we should go into S&P and put the
-                                      call into the call window }
-
-                                    IF (TBSIQ_ActiveWindow = TBSIQ_CallWindow) THEN
-                                        BEGIN
-                                        RemoveExchangeWindow;
-                                        CallWindowString := BandMapCall;
-                                        ClrScr;
-                                        Write (CallWindowString);
-                                        WindowString := CallWindowString;
-                                        KeyChar := TabKey;
-                                        ActionRequired := True;
-                                        END
-                                    ELSE
-                                        BEGIN
-                                        SwapWindows;
-                                        RemoveExchangeWindow;
-                                        KeyChar := TabKey;
-                                        ActionRequired := True;
-                                        END;
-
-                                    CallWindowString := BandMapCall;
-                                    ClrScr;
-                                    Write (CallWindowString);
-                                    WindowString := CallWindowString;
-                                    CallWindowCursorPosition := Length (WindowString) + 1;
-                                    END;
-
-                                Exit;  { All done }
-                                END;
+                            BEGIN
+                            PutUpBandMapPick;   { Dec 2026: shared with the band map F-key commands }
+                            Exit;  { All done }
+                            END;
                         END;
                     END;
 
@@ -7933,6 +8020,67 @@ FUNCTION ValidFunctionKey (Key: CHAR): BOOLEAN;
     END;
 
 
+
+FUNCTION QSOMachineObject.FunctionKeyCommand (FKey: CHAR; VAR Msg: STRING): STRING;
+
+{ Dec 2026: if this function key's memory (CQ or EX, by QSO state) is nothing
+  but one <03>command<04>, returns the command name in upper case (without
+  =parameter).  Otherwise ''.  A leading ^A (inactive radio) also gives ''.
+  F1 and F2 are never treated as commands here. Msg gets the memory. }
+
+VAR Command, Outside: STRING;
+    StartPos, EndPos: INTEGER;
+
+    BEGIN
+    FunctionKeyCommand := '';
+    Msg := '';
+
+    IF NOT ValidFunctionKey (FKey) THEN Exit;
+    IF (FKey = F1) OR (FKey = F2) THEN Exit;   { these have special S&P/CQ handling }
+
+    IF (QSOState = QST_Idle) OR (QSOState = QST_CallingCQ) OR
+       (QSOState = QST_AutoCQListening) OR
+       (QSOState = QST_CQCalled) OR (QSOState = QST_AutoStartSending) OR
+       (QSOState = QST_CQSending73Message) THEN
+           Msg := GetCQMemoryString (Radio, Mode, FKey)
+       ELSE
+           Msg := GetEXMemoryString (Radio, Mode, FKey);
+
+    StartPos := Pos (ControlC, Msg);
+    EndPos   := Pos (ControlD, Msg);
+    IF (StartPos = 0) OR (EndPos < StartPos) THEN Exit;
+
+    { Nothing but spaces outside the command }
+
+    Outside := Copy (Msg, 1, StartPos - 1) + Copy (Msg, EndPos + 1, Length (Msg));
+    WHILE Pos (' ', Outside) > 0 DO Delete (Outside, Pos (' ', Outside), 1);
+    IF Outside <> '' THEN Exit;
+
+    Command := UpperCase (Copy (Msg, StartPos + 1, EndPos - StartPos - 1));
+    IF Copy (Command, 1, 1) = ControlA THEN Exit;
+    IF Pos ('=', Command) > 0 THEN Command := Copy (Command, 1, Pos ('=', Command) - 1);
+
+    FunctionKeyCommand := Command;
+    END;
+
+
+
+FUNCTION QSOMachineObject.NonTransmitFunctionKey (FKey: CHAR; VAR Msg: STRING): BOOLEAN;
+
+{ Dec 2026 (George K5TR): TRUE if this function key's message is nothing but a
+  command that doesn't transmit - e.g. CONTROL F3 = <03>SO2R=RX1<04> to switch
+  the SO2R box headphones.  Those run right away: no transmit lockout, no
+  waiting for the other radio, no TX switch or TransmitCountdown, and they
+  don't stop CW. }
+
+VAR Command: STRING;
+
+    BEGIN
+    Command := FunctionKeyCommand (FKey, Msg);
+    NonTransmitFunctionKey := (Command = 'SO2R') OR (Command = 'TOGGLEHEADPHONESWITCHING');
+    END;
+
+
 
 FUNCTION QSOMachineObject.IAmTransmitting: BOOLEAN;
 

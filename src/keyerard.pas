@@ -449,6 +449,38 @@ PROCEDURE ArduinoKeyer.SetLatch (On: BOOLEAN);
     END;
 
 
+
+FUNCTION WaitForArduinoReply (Port: serialportx): BOOLEAN;
+
+{ Dec 2026: wait for the SO2R Mini's reply to a query without spinning.  The
+  old REPEAT UNTIL CharReady loops were non-blocking reads in a tight loop
+  (hundreds of thousands of read() calls a second while the reply crossed USB
+  at 19200 baud - the classic UI polls the footswitch on every pass).  Nap
+  100 us between looks; give up after about 250 ms (returns FALSE) so a lost
+  reply can't hang TR.  Same as the Nov 2026 CWStillBeingSent fix. }
+
+VAR Waits: INTEGER;
+    WaitReq, WaitRem: TimeSpec;
+
+    BEGIN
+    WaitForArduinoReply := True;
+    Waits := 0;
+    WaitReq.tv_sec := 0;
+    WaitReq.tv_nsec := 100000;   { 100 microseconds }
+
+    WHILE NOT Port.CharReady DO
+        BEGIN
+        Inc (Waits);
+        IF Waits > 2500 THEN
+            BEGIN
+            WaitForArduinoReply := False;
+            Exit;
+            END;
+        fpNanoSleep (@WaitReq, @WaitRem);
+        END;
+    END;
+
+
 FUNCTION ArduinoKeyer.GetHeadphoneMode: hmode_t;
 
 { Just returning whatever value was pass down - not used by SO2R mini }
@@ -480,7 +512,7 @@ FUNCTION ArduinoKeyer.footswitchpressed:boolean;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN FootSwitchPressed := False; Exit; END;   { Dec 2026: was a spin wait }
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: FootSwitchPressed := False;
@@ -1040,11 +1072,11 @@ VAR ArduinoCount: INTEGER;
 
         { Warning - we could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN GetCountsSinceLastCW := 0; Exit; END;   { Dec 2026: was a spin wait }
 
         ArduinoCountsLoByte := Integer (ArduinoKeyerPort.ReadChar);
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN GetCountsSinceLastCW := 0; Exit; END;   { Dec 2026: was a spin wait }
 
         ArduinoCountsHiByte := Integer (ArduinoKeyerPort.ReadChar);
 
@@ -1384,7 +1416,7 @@ FUNCTION ArduinoKeyer.PTTAssertedStill: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN PTTAssertedStill := False; Exit; END;   { Dec 2026: was a spin wait }
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: PTTAssertedStill := False;     { PTT dropped }
@@ -1415,7 +1447,7 @@ FUNCTION ArduinoKeyer.BufferEmpty: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN BufferEmpty := True; Exit; END;   { Dec 2026: was a spin wait }
 
         BufferEmpty := Integer (ArduinoKeyerPort.ReadChar) = 0;
         END
@@ -1451,7 +1483,7 @@ FUNCTION ArduinoKeyer.DeleteLastCharacter: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN DeleteLastCharacter := False; Exit; END;   { Dec 2026: was a spin wait }
 
         DeleteLastCharacter := Integer (ArduinoKeyerPort.ReadChar) = 1;
         END;

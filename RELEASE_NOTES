@@ -18,6 +18,29 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - Classic UI CPU use: the main loop asked the SO2R Mini for the footswitch
+   state on every pass and spun on a non-blocking read while the reply crossed
+   USB (~165,000 read() calls a second, ~29% of a core).  All the SO2R Mini
+   query waits now nap 100 us between looks and give up after ~250 ms, and the
+   main loop sleeps ~1 ms per pass.  Measured: 5,400 reads/s, 8% of a core.
+
+ - Classic UI: Alt-letter keys work with Caps Lock on (xterm sends ESC + upper
+   case).  Alt-O is the exception - ESC O starts the function key sequences.
+
+ - Band map: a multiplier is now marked with a white M on a red block (it was
+   a small m in the entry's aging color).  It blinks with the entry when the
+   radio is on that frequency.
+
+ - 2BSIQ: F-key memories with NEXTBANDMAP, NEXTDISPLAYEDBANDMAP, NEXTMULTBANDMAP
+   or NEXTMULTDISPLAYEDBANDMAP work: they go to the next band map station for
+   that keyboard's radio and put him in its call window in S&P (like a
+   Control-End pick), without the transmit lockout.
+
+ - 2BSIQ: an F-key memory that is only an SO2R= headphone command (e.g.
+   CONTROL F3 = <03>SO2R=RX1<04>) or TOGGLEHEADPHONESWITCHING runs right away -
+   no transmit lockout, no waiting for the other radio, no TX switch, and it
+   doesn't stop CW.
+
  - ESCAPE now stops a K3/K4 voice keyer message started with an SRS radio
    command (e.g. CQ SSB MEMORY F1 = SRS=SW17;) - classic UI and 2BSIQ (each
    radio's ESCAPE stops that radio).  TR sends the radio RX;.  For 2 seconds
