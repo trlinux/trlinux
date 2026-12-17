@@ -151,6 +151,7 @@ CONST
 
     AltInsert        = Chr (162);
     AltDelete        = Chr (163);
+    AltEnd           = Chr (159);   { Dec 2026: 2BSIQ band map hunt mode }
     ControlInsert    = Chr (146);
     ControlDelete    = Chr (147);
     AltDownArrow     = Chr (160);

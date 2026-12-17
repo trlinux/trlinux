@@ -1028,6 +1028,8 @@ VAR
   PROCEDURE ShowStickyBandMapMessage;
   PROCEDURE EndStickyBandMap;
   PROCEDURE SetBandMapCursorAfter (AfterFreq: LONGINT);
+  FUNCTION  NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;  { Dec 2026 }
+  PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);  { Dec 2026 }
   PROCEDURE QuickDisplayError (Prompt: Str80);
 
   FUNCTION  QuickEditInteger (Prompt: Str80; MaxInputLength: INTEGER): LONGINT;
@@ -2835,48 +2837,90 @@ PROCEDURE EndStickyBandMap;
     StickyBandMapPending := False;
     BandMapCallPending := False;
     NumberBandMapVisited := 0;
+    RestoreBandMapBaseSpeed;        { Dec 2026 }
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
     RemoveWindow (QuickCommand2Window);
     END;
 
 
+FUNCTION BandMapVisitedKey (Entry: BandMapEntryPointer): Str20;
+
+{ Dec 2026: visited stations are remembered per band - a station checked on
+  40 is still new on 80 (2BSIQ hunt mode has one radio on each band). }
+
+VAR EntryBand: BandType;
+    EntryMode: ModeType;
+
+    BEGIN
+    EntryMode := NoMode;
+    GetBandMapBandModeFromFrequency (Entry^.Frequency, EntryBand, EntryMode);
+    BandMapVisitedKey := BandMapExpandedString (Entry^.Call) + '@' + Chr (Ord ('A') + Ord (EntryBand));
+    END;
+
+
+
 PROCEDURE MarkBandMapVisited (Entry: BandMapEntryPointer);
 
 { Dec 2026: sticky mode remembers stations it has already sent you to (or
-  that you picked) so the automatic jump doesn't keep offering them. }
+  that you picked) so the automatic jump doesn't keep offering them.  When
+  the list is full the oldest one is dropped. }
 
-VAR Call: Str20;
+VAR Key: Str20;
     I: INTEGER;
 
     BEGIN
     IF Entry = Nil THEN Exit;
-    Call := BandMapExpandedString (Entry^.Call);
+    Key := BandMapVisitedKey (Entry);
     FOR I := 1 TO NumberBandMapVisited DO
-        IF BandMapVisited [I] = Call THEN Exit;
-    IF NumberBandMapVisited < 300 THEN
+        IF BandMapVisited [I] = Key THEN Exit;
+    IF NumberBandMapVisited >= 300 THEN
         BEGIN
-        Inc (NumberBandMapVisited);
-        BandMapVisited [NumberBandMapVisited] := Call;
+        FOR I := 1 TO 299 DO BandMapVisited [I] := BandMapVisited [I + 1];
+        NumberBandMapVisited := 299;
         END;
+    Inc (NumberBandMapVisited);
+    BandMapVisited [NumberBandMapVisited] := Key;
     END;
 
 
 
 FUNCTION BandMapWasVisited (Entry: BandMapEntryPointer): BOOLEAN;
 
-VAR Call: Str20;
+VAR Key: Str20;
     I: INTEGER;
 
     BEGIN
     BandMapWasVisited := False;
-    Call := BandMapExpandedString (Entry^.Call);
+    Key := BandMapVisitedKey (Entry);
     FOR I := 1 TO NumberBandMapVisited DO
-        IF BandMapVisited [I] = Call THEN
+        IF BandMapVisited [I] = Key THEN
             BEGIN
             BandMapWasVisited := True;
             Exit;
             END;
+    END;
+
+
+
+PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);
+
+{ Dec 2026: 2BSIQ hunt mode starting on a band forgets that band only - the
+  other radio's hunt on its band keeps its list. }
+
+VAR I, J: INTEGER;
+    BandChar: CHAR;
+
+    BEGIN
+    BandChar := Chr (Ord ('A') + Ord (VisitedBand));
+    J := 0;
+    FOR I := 1 TO NumberBandMapVisited DO
+        IF BandMapVisited [I] [Length (BandMapVisited [I])] <> BandChar THEN
+            BEGIN
+            Inc (J);
+            BandMapVisited [J] := BandMapVisited [I];
+            END;
+    NumberBandMapVisited := J;
     END;
 
 
@@ -2965,6 +3009,66 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
         BandMapCursorData := NextNonDupe
     ELSE
         IF LastNonDupe <> nil THEN BandMapCursorData := LastNonDupe;
+    END;
+
+
+
+
+FUNCTION NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;
+
+{ Dec 2026: 2BSIQ hunt mode.  Same choice as SetBandMapCursorAfter - freshest
+  color first, not visited, not a dupe, not a /B beacon, first one above
+  AfterFreq wrapping to the bottom - but on the given band/mode, and nil when
+  there is nothing new (no falling back to stations already visited).  The
+  station returned is marked visited.  New multipliers come first (NAQP: a
+  mult on each band), then everyone else - freshest first within each. }
+
+VAR Entry: BandMapEntryPointer;
+    Best: ARRAY [0..7] OF BandMapEntryPointer;       { 0-3 mults, 4-7 the rest }
+    BestWrap: ARRAY [0..7] OF BandMapEntryPointer;
+    Tier: INTEGER;
+    EntryCall: Str20;
+
+    BEGIN
+    NextNewBandMapEntry := nil;
+
+    FOR Tier := 0 TO 7 DO
+        BEGIN
+        Best [Tier] := nil;
+        BestWrap [Tier] := nil;
+        END;
+
+    Entry := BandMapFirstEntryList [EntryBand, EntryMode];
+
+    WHILE Entry <> nil DO
+        BEGIN
+        EntryCall := BandMapExpandedString (Entry^.Call);
+
+        IF ((Entry^.StatusByte AND $40) = 0) AND
+           (Copy (EntryCall, 1, 3) <> 'CQ/') AND
+           (Copy (EntryCall, Length (EntryCall) - 1, 2) <> '/B') AND
+           (NOT BandMapWasVisited (Entry)) THEN
+               BEGIN
+               Tier := BandMapFreshness (Entry);
+               IF (Entry^.StatusByte AND $80) = 0 THEN Tier := Tier + 4;   { not a mult }
+               IF BestWrap [Tier] = nil THEN BestWrap [Tier] := Entry;
+               IF (Best [Tier] = nil) AND (Entry^.Frequency > AfterFreq) THEN Best [Tier] := Entry;
+               END;
+
+        Entry := Entry^.NextEntry;
+        END;
+
+    FOR Tier := 0 TO 7 DO
+        BEGIN
+        IF Best [Tier] <> nil THEN Entry := Best [Tier] ELSE Entry := BestWrap [Tier];
+
+        IF Entry <> nil THEN
+            BEGIN
+            MarkBandMapVisited (Entry);
+            NextNewBandMapEntry := Entry;
+            Exit;
+            END;
+        END;
     END;
 
 
@@ -5119,7 +5223,7 @@ PROCEDURE RememberSpotSpeed (Call: CallString; WPM: INTEGER);
 VAR I: INTEGER;
 
     BEGIN
-    IF (WPM < 5) OR (WPM > 99) OR (Call = '') THEN Exit;
+    IF (WPM < 10) OR (WPM > 60) OR (Call = '') THEN Exit;   { Dec 2026: 10-60 (Tree) }
 
     FOR I := 1 TO NumberSpotSpeeds DO
         IF SpotSpeedCall [I] = Call THEN
@@ -5154,7 +5258,8 @@ VAR I: INTEGER;
     FOR I := NumberSpotSpeeds DOWNTO 1 DO
         IF SpotSpeedCall [I] = Call THEN
             BEGIN
-            SpotSpeedFor := SpotSpeedWPM [I];
+            IF (SpotSpeedWPM [I] >= 10) AND (SpotSpeedWPM [I] <= 60) THEN
+                SpotSpeedFor := SpotSpeedWPM [I];
             Exit;
             END;
     END;

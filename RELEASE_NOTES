@@ -18,6 +18,52 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - CONTEST = CROATIAN updated to the current 9A DX Contest (Croatian DX
+   Contest) rules: 3rd full weekend of December, 1400Z Sat - 1359Z Sun, CW
+   and SSB, everybody works everybody.  Exchange RST + ITU zone (9A stations
+   send RST + county license plate abbreviation - new file 9ADX.DOM).  Mults:
+   ITU zones, 9A counties and DXCC/WAE countries, each per band and mode.
+   QSO points as before plus the night bonus (+2 for QSOs 2300-0459Z).  POST
+   now writes a Cabrillo file for it (CONTEST: 9A-DX).
+
+ - Band map mult flags (red M, hunt mode's mults-first, new mult beeps) now
+   include domestic mults - NAQP/state QSO party states and provinces, SS
+   sections, etc.  TR uses the station's QTH from a QSO already in the log
+   (exchange memory) or from TRMASTER.DTA; if neither knows his QTH he can't
+   be flagged.  TRMASTER answers are remembered per call so the refresh after
+   each QSO stays fast.
+
+ - 2BSIQ band map hunt mode.  Alt-End on a radio's keyboard turns it on/off
+   for that radio (each radio has its own; both can hunt on different bands).
+   TR tunes the radio to the next new band map station on its band (new
+   mults first, then freshest spots first, stations not already tried, no
+   dupes or /B beacons), puts his
+   call in the call window in S&P and sets your CW speed to his spot speed.
+   A station with no spot speed (one you put in yourself) gets your base
+   speed - your speed when hunt mode started, or whatever you last set by
+   hand - and turning hunt mode off puts the base speed back.
+     F1        call him - then the QSO goes as usual; after it is logged and
+               the exchange has finished sending, TR goes to the next station
+     ESC       skip him and go to the next one (ESC still stops CW first, and
+               erases an exchange or a call you typed yourself first)
+     NEXT...BANDMAP F-keys  same as ESC while hunting
+   When everyone on the band has been tried, it starts over with the
+   stations you skipped.  When there is no one left to work (all dupes or an
+   empty band map), an Elecraft radio's AF gain is turned down to zero and
+   TR waits; when a new spot comes in it tunes there
+   and puts the AF gain back.  Typing a call or tuning the VFO yourself while
+   waiting also brings the audio back (or just turn the AF knob).  Alt-End,
+   calling CQ on that radio, or Alt-X also restore it.  The band map does not
+   need to be displayed and the other radio is not held up.
+ - 2BSIQ NEXT...BANDMAP F-keys now tune the radio when the search wraps around
+   to the bottom of the band (they used to put the call up without tuning).
+ - Band map mode (classic) uses a base speed the same way: a station with no
+   spot speed gets your speed from the first pick (or what you last set by
+   hand), and leaving band map mode puts it back.  Spot speeds outside
+   10-60 WPM are ignored (the code had allowed 5-99).
+ - Band map mode's "already visited" list is kept per band, and drops the
+   oldest station when full instead of no longer remembering new ones.
+
  - Classic UI CPU use: the main loop asked the SO2R Mini for the footswitch
    state on every pass and spun on a non-blocking read while the reply crossed
    USB (~165,000 read() calls a second, ~29% of a core).  All the SO2R Mini

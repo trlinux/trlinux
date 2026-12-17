@@ -494,6 +494,15 @@ var c: char;
                 IF (response[1] = 'T') and (response[2] = 'Q') then
                     txon := response [3] <> '0';
 
+                { Dec 2026: AF gain report (asked for by 2BSIQ hunt mode) }
+
+                IF (response[1] = 'A') and (response[2] = 'G') and (length(response) = 6) and
+                   (response[3] in ['0'..'9']) then
+                    BEGIN
+                    val(copy(response,3,3),freqnow,code);
+                    if code = 0 then afgain := freqnow;
+                    END;
+
                 { IF response gives us frequency, mode and TX info }
 
                 IF (response[1] = 'I') and (response[2] = 'F') and (length(response) = responselength) then

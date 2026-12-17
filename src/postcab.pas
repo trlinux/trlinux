@@ -833,6 +833,10 @@ VAR Key:             CHAR;
         CQWW:      CountryTable.CountryMode := CQCountryMode;
         CQWWRTTY:  CountryTable.CountryMode := CQCountryMode;
         IARU:      CountryTable.ZoneMode    := ITUZoneMode;
+        Croatian:  BEGIN                                  { Dec 2026: ITU zones, DXCC + WAE }
+                   CountryTable.ZoneMode    := ITUZoneMode;
+                   CountryTable.CountryMode := CQCountryMode;
+                   END;
         WRTC2018:  CountryTable.ZoneMode    := ITUZoneMode;
         Russian:   CountryTable.CountryMode := CQCountryMode;
         WAE:       CountryTable.CountryMode := CQCountryMode;
@@ -1046,6 +1050,16 @@ VAR Key:             CHAR;
                Section := 'DX';
 
             SentInformation := '$ ' + QTH + ' ' + Section;
+            END;
+
+        Croatian:    { Dec 2026: 9A DX Contest - RST + ITU zone }
+            BEGIN
+            RSTIsPartOfTheExchange := True;
+
+            QTH := GetResponse ('Enter the zone you were sending : ');
+            IF QTH = '' THEN Exit;
+
+            SentInformation := '$ ' + QTH;
             END;
 
         IARU:        { Okay }
@@ -1264,6 +1278,7 @@ VAR Key:             CHAR;
             CQWW:        WriteLn (FileWrite, 'CONTEST: CQ-WW-', ModeString,Chr(13));
             CQWWRTTY:    WriteLn (FileWrite, 'CONTEST: CQ-WW-', ModeString,Chr(13));
             IARU:        WriteLn (FileWrite, 'CONTEST: IARU-HF',Chr(13));
+            Croatian:    WriteLn (FileWrite, 'CONTEST: 9A-DX',Chr(13));
             IntSprint:   WriteLn (FileWrite, 'CONTEST: INTERNET-SPRINT',Chr(13));
             JARTS:       WriteLn (FileWrite, 'CONTEST: JARTS-WW-RTTY', Chr (13));
             KCJ:         WriteLn (FileWrite, 'CONTEST: KCJ', Chr (13));

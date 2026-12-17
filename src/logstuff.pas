@@ -521,6 +521,7 @@ VAR
     PROCEDURE SlowDown;
     PROCEDURE SpeedUp;
     PROCEDURE SetSpeedFromBandMapPick;
+    PROCEDURE RestoreBandMapBaseSpeed;   { Dec 2026 }
 
     PROCEDURE StuffInit;
 
@@ -5019,10 +5020,16 @@ PROCEDURE StuffInit;
 
 
 
+VAR BandMapBaseSpeed: INTEGER = 0;      { Dec 2026: your own speed while in band map mode (0 = not set) }
+    BandMapLastSetSpeed: INTEGER = 0;   { the speed we last set from a spot }
+
 PROCEDURE SetSpeedFromBandMapPick;
 
 { Dec 2026: we just picked a station from the band map - if a spot told us
-  his CW speed, send at his speed. }
+  his CW speed, send at his speed.  In sticky band map mode, a station with
+  no spot speed (one you put in yourself) gets your base speed - the speed
+  you had at the first pick, or the one you last set by hand - and leaving
+  band map mode puts the base speed back. }
 
 VAR WPM: INTEGER;
 
@@ -5030,9 +5037,37 @@ VAR WPM: INTEGER;
     IF BandMapCursorData = nil THEN Exit;
     IF ActiveMode <> CW THEN Exit;
     WPM := SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call));
-    IF (WPM < 10) OR (WPM > 60) THEN Exit;
+
+    IF StickyBandMap THEN
+        BEGIN
+        IF (BandMapBaseSpeed = 0) OR (CodeSpeed <> BandMapLastSetSpeed) THEN
+            BandMapBaseSpeed := CodeSpeed;     { first pick, or you changed it }
+        IF WPM = 0 THEN WPM := BandMapBaseSpeed;
+        END;
+
+    IF WPM = 0 THEN Exit;
     SetSpeed (WPM);
+    BandMapLastSetSpeed := CodeSpeed;
     DisplayCodeSpeed (CodeSpeed, CWEnabled, False, ActiveMode);
+    END;
+
+
+
+PROCEDURE RestoreBandMapBaseSpeed;
+
+{ Dec 2026: band map mode is ending - back to your own speed, unless you
+  changed it by hand since the last pick (then keep what you set). }
+
+    BEGIN
+    IF (BandMapBaseSpeed <> 0) AND (CodeSpeed = BandMapLastSetSpeed) AND
+       (CodeSpeed <> BandMapBaseSpeed) THEN
+        BEGIN
+        SetSpeed (BandMapBaseSpeed);
+        DisplayCodeSpeed (CodeSpeed, CWEnabled, False, ActiveMode);
+        END;
+
+    BandMapBaseSpeed := 0;
+    BandMapLastSetSpeed := 0;
     END;
 
 
@@ -5722,6 +5757,7 @@ VAR MyZoneValue, RXDataZoneValue: INTEGER;
                       RXData.QSOPoints := 1;
 
         CroatianQSOPointMethod:
+            BEGIN
             IF RXCtyID = '9A' THEN
                 BEGIN
                 CASE RXData.Band OF
@@ -5754,6 +5790,13 @@ VAR MyZoneValue, RXDataZoneValue: INTEGER;
                          Band15: RXData.QSOPoints := 3;
                          Band10: RXData.QSOPoints := 3;
                          END;
+
+            { Dec 2026: night bonus - QSOs from 23:00 Saturday to 04:59 Sunday
+              UTC get 2 more points (the contest runs 14:00 Sat - 13:59 Sun) }
+
+            IF (RXData.QSOPoints > 0) AND ((RXData.Time >= 2300) OR (RXData.Time < 500)) THEN
+                RXData.QSOPoints := RXData.QSOPoints + 2;
+            END;
 
 
         EuropeanFieldDayQSOPointMethod:

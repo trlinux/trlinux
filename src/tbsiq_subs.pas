@@ -131,6 +131,22 @@ TYPE
 
         FootSwitchDelayNeeded: BOOLEAN;
 
+        { Dec 2026: band map hunt mode (Alt-End) - this radio steps through new
+          band map stations on its band; F1 works one, ESC skips to the next. }
+
+        HuntMode: BOOLEAN;
+        HuntCall: CallString;          { the call hunt mode put in the call window }
+        HuntNextPending: BOOLEAN;      { go to the next station once CW is finished }
+        HuntWaiting: BOOLEAN;          { nothing new on the band - waiting for spots }
+        HuntLastLook: TimeRecord;
+        HuntTuneTime: TimeRecord;      { when we last tuned to a station }
+        HuntMuteState: INTEGER;        { 0 = not muted, 1 = asked for AF gain, 2 = muted }
+        HuntMuteAskTime: TimeRecord;
+        HuntSavedAFGain: LONGINT;
+        HuntWaitFrequency: LONGINT;    { where we were when we started waiting }
+        HuntBaseSpeed: INTEGER;        { your own speed - for stations with no spot speed }
+        HuntLastSetSpeed: INTEGER;     { the speed hunt mode last set }
+
         Frequency: LONGINT;                  { The most current frequency for the radio }
 
         InitialExchangePutUp: BOOLEAN;
@@ -221,6 +237,13 @@ TYPE
         PROCEDURE DoPossibleCalls (Callsign: CallString);
 
         FUNCTION  ExpandCrypticString (SendString: STRING): STRING;
+
+        PROCEDURE HuntStart;           { Dec 2026: band map hunt mode }
+        PROCEDURE HuntEnd;
+        PROCEDURE HuntNext;
+        PROCEDURE HuntCheck;
+        PROCEDURE HuntMute;
+        PROCEDURE HuntUnmute;
 
         PROCEDURE SetUpNextQSONumber;
 
@@ -2670,6 +2693,8 @@ VAR Key, ExtendedKey: CHAR;
 
     IF QSOState = QST_Trap THEN Exit;
 
+    IF HuntMode THEN HuntCheck;   { Dec 2026 }
+
     { This is a VERY POWERFUL command...  not totally sure of the consequences just
       yet - but basically I am trying to lock out anything being done if both rigs
       are not on CW - and there is ActionRequired while the other transmitter is
@@ -3765,6 +3790,11 @@ VAR Key, ExtendedKey: CHAR;
             SearchAndPounceStationCalled := False;
             SearchAndPounceExchangeSent := False;
             QSOState := QST_SearchAndPounce;
+
+            { Dec 2026: hunt mode - after a QSO (CW finished above) go to the
+              next new band map station }
+
+            IF HuntMode THEN HuntNext;
             END;
 
         QST_SearchAndPounceSpaceBarPressed:
@@ -4338,7 +4368,8 @@ VAR Key, ExtendedKey: CHAR;
                 ELSE
                     IF (SAPCallFrequency <> 0) AND (Frequency <> 0) AND
                        (Abs (Frequency - SAPCallFrequency) > 2 * BandMapGuardBand) AND
-                       TBSIQ_CW_Engine.CWFinished (Radio) THEN
+                       TBSIQ_CW_Engine.CWFinished (Radio) AND
+                       (NOT (HuntMode AND (ElaspedSec100 (HuntTuneTime) < 300))) THEN   { radio still getting there }
                            BEGIN
                            ExchangeWindowString := '';
                            ExchangeWindowCursorPosition := 1;
@@ -4870,6 +4901,282 @@ PROCEDURE QSOMachineObject.SetTBSIQWindow (TBSIQ_Window: TBSIQ_WindowType);
 
 
 
+PROCEDURE QSOMachineObject.HuntMute;
+
+{ Dec 2026: nothing new to work - turn this radio's AF gain down to zero.
+  Step 1 asks the radio for its AF gain (the answer lands in rig.afgain);
+  HuntCheck sends AG000; once it has the answer.  Elecraft only. }
+
+    BEGIN
+    IF (RadioInterfaced <> K4) AND (RadioInterfaced <> K3) THEN Exit;
+    IF HuntMuteState <> 0 THEN Exit;
+
+    CASE Radio OF
+        RadioOne: BEGIN rig1.afgain := -1; rig1.directcommand ('AG;'); END;
+        RadioTwo: BEGIN rig2.afgain := -1; rig2.directcommand ('AG;'); END;
+        END;
+
+    MarkTime (HuntMuteAskTime);
+    HuntMuteState := 1;
+    END;
+
+
+
+PROCEDURE QSOMachineObject.HuntUnmute;
+
+{ Dec 2026: put the AF gain back to what it was before HuntMute }
+
+VAR GainString: Str20;
+
+    BEGIN
+    IF HuntMuteState = 2 THEN
+        BEGIN
+        Str (HuntSavedAFGain, GainString);
+        WHILE Length (GainString) < 3 DO GainString := '0' + GainString;
+
+        CASE Radio OF
+            RadioOne: rig1.directcommand ('AG' + GainString + ';');
+            RadioTwo: rig2.directcommand ('AG' + GainString + ';');
+            END;
+        END;
+
+    HuntMuteState := 0;
+    END;
+
+
+
+PROCEDURE QSOMachineObject.HuntStart;
+
+    BEGIN
+    IF NOT BandMapEnable THEN
+        BEGIN
+        RadioQuickDisplay ('Band map is not enabled');
+        RadioQuickDisplayTimeout := 5;
+        Exit;
+        END;
+
+    IF (QSOState = QST_CQWaitingForExchange) OR
+       (QSOState = QST_CQExchangeBeingSent) OR
+       (QSOState = QST_CQExchangeBeingSentAndExchangeWindowUp) OR
+       (QSOState = QST_CQStationBeingAnswered) OR
+       (QSOState = QST_CQStationBeingAnsweredSilent) THEN
+           BEGIN
+           RadioQuickDisplay ('Finish or exit this QSO first');
+           RadioQuickDisplayTimeout := 5;
+           Exit;
+           END;
+
+    ForgetBandMapVisitedOnBand (Band);
+
+    HuntBaseSpeed := CodeSpeed;
+    HuntLastSetSpeed := CodeSpeed;
+
+    HuntMode := True;
+    HuntWaiting := False;
+    HuntCall := '';
+
+    RadioQuickDisplay ('Hunt ON: F1 call, ESC next');
+    RadioQuickDisplayTimeout := 5;
+
+    IF (QSOState <> QST_SearchAndPounce) AND (QSOState <> QST_SearchAndPounceInit) THEN
+        BEGIN
+        IF Mode = CW THEN TBSIQ_CW_Engine.ClearMessages (Radio, True);  { stop a CQ }
+        QSOState := QST_SearchAndPounceInit;     { it calls HuntNext when ready }
+        END
+    ELSE
+        HuntNextPending := True;
+    END;
+
+
+
+PROCEDURE QSOMachineObject.HuntEnd;
+
+    BEGIN
+    IF NOT HuntMode THEN Exit;
+    HuntMode := False;
+    HuntNextPending := False;
+    HuntWaiting := False;
+    HuntCall := '';
+    HuntUnmute;
+
+    { Back to your own speed - unless you changed it by hand since the last
+      station (then keep what you set) }
+
+    IF (CodeSpeed = HuntLastSetSpeed) AND (CodeSpeed <> HuntBaseSpeed) AND (HuntBaseSpeed > 0) THEN
+        BEGIN
+        CodeSpeed := HuntBaseSpeed;
+        SetCodeSpeed (CodeSpeed);
+        END;
+
+    RadioQuickDisplay ('Hunt mode OFF');
+    RadioQuickDisplayTimeout := 3;
+    END;
+
+
+
+PROCEDURE QSOMachineObject.HuntNext;
+
+{ Dec 2026: go to the next new band map station on this radio's band - tune
+  to it, put his call up in S&P (F1 calls him) and set the CW speed to his.
+  Nothing new: mute the audio and wait - HuntCheck looks again every second. }
+
+VAR Entry: BandMapEntryPointer;
+    WPM: INTEGER;
+
+    BEGIN
+    HuntNextPending := False;
+
+    IF NOT TBSIQ_CW_Engine.CWFinished (Radio) THEN    { not while we are sending }
+        BEGIN
+        HuntNextPending := True;
+        Exit;
+        END;
+
+    MarkTime (HuntLastLook);
+
+    Entry := NextNewBandMapEntry (Band, Mode, Frequency);
+
+    { Dec 2026 (Tree): everyone on the band has been tried - start over with
+      the ones we skipped instead of going quiet.  Only mute when there is no
+      one left to work at all. }
+
+    IF Entry = nil THEN
+        BEGIN
+        ForgetBandMapVisitedOnBand (Band);
+        Entry := NextNewBandMapEntry (Band, Mode, Frequency);
+        END;
+
+    IF (Entry = nil) AND HuntWaiting THEN Exit;     { still nothing - leave things alone }
+
+    { Clear the windows - we are done with whoever was here }
+
+    ExchangeWindowString := '';
+    ExchangeWindowCursorPosition := 1;
+    SetTBSIQWindow (TBSIQ_ExchangeWindow);
+    ClrScr;
+
+    CallWindowString := '';
+    CallWindowCursorPosition := 1;
+    SetTBSIQWindow (TBSIQ_CallWindow);
+    ClrScr;
+
+    SearchAndPounceStationCalled := False;
+    SearchAndPounceExchangeSent := False;
+    BandMapCallPutUp := '';
+    HuntCall := '';
+
+    IF Entry = nil THEN
+        BEGIN
+        HuntWaiting := True;
+        HuntWaitFrequency := Frequency;
+        RadioQuickDisplay ('Hunt: nobody to work - waiting');
+        RadioQuickDisplayTimeout := 5;
+        HuntMute;
+        Exit;
+        END;
+
+    HuntWaiting := False;
+    HuntUnmute;
+
+    SetUpBandMapEntry (Entry, Radio);
+    MarkTime (HuntTuneTime);
+
+    HuntCall := BandMapExpandedString (Entry^.Call);
+    SAPCallFrequency := Entry^.Frequency;
+
+    { His spot speed - or your base speed if no spot gave one (a station you
+      put in yourself).  Changing the speed by hand makes that the new base.
+      SetCodeSpeed uses the CodeSpeed field, not its parameter. }
+
+    IF Mode = CW THEN
+        BEGIN
+        IF CodeSpeed <> HuntLastSetSpeed THEN HuntBaseSpeed := CodeSpeed;
+        WPM := SpotSpeedFor (HuntCall);
+        IF WPM = 0 THEN WPM := HuntBaseSpeed;
+        IF WPM <> CodeSpeed THEN
+            BEGIN
+            CodeSpeed := WPM;
+            SetCodeSpeed (CodeSpeed);
+            END;
+        HuntLastSetSpeed := CodeSpeed;
+        END;
+
+    ShowStationInformation (HuntCall);
+
+    SetTBSIQWindow (TBSIQ_CallWindow);
+    CallWindowString := HuntCall;
+    ClrScr;
+    Write (CallWindowString);
+    CallWindowCursorPosition := Length (CallWindowString) + 1;
+    END;
+
+
+
+PROCEDURE QSOMachineObject.HuntCheck;
+
+{ Dec 2026: called every pass of the state machine while hunt mode is on }
+
+VAR Gain: LONGINT;
+
+    BEGIN
+    { Calling CQ on this radio ends hunt mode }
+
+    IF (QSOState <> QST_SearchAndPounce) AND (QSOState <> QST_SearchAndPounceInit) AND
+       (QSOState <> QST_SearchAndPounceSpaceBarPressed) AND
+       (QSOState <> QST_SendingKeyboardCW) AND (QSOState <> QST_StartSendingKeyboardCW) AND
+       (QSOState <> QST_SendingKeyboardCWWaiting) THEN
+           BEGIN
+           HuntEnd;
+           Exit;
+           END;
+
+    { Finish muting once the radio has told us its AF gain }
+
+    IF HuntMuteState = 1 THEN
+        BEGIN
+        CASE Radio OF
+            RadioOne: Gain := rig1.afgain;
+            ELSE      Gain := rig2.afgain;
+            END;
+
+        IF Gain > 0 THEN
+            BEGIN
+            HuntSavedAFGain := Gain;
+            CASE Radio OF
+                RadioOne: rig1.directcommand ('AG000;');
+                RadioTwo: rig2.directcommand ('AG000;');
+                END;
+            HuntMuteState := 2;
+            END
+        ELSE
+            IF (Gain = 0) OR (ElaspedSec100 (HuntMuteAskTime) > 300) THEN
+                HuntMuteState := 0;     { already off, or no answer - leave it alone }
+        END;
+
+    { Muted and waiting - but you typed a call or tuned the VFO yourself: you
+      want to hear it }
+
+    IF HuntWaiting AND (HuntMuteState <> 0) THEN
+        IF (CallWindowString <> '') OR
+           ((Frequency <> 0) AND (Abs (Frequency - HuntWaitFrequency) > 2 * BandMapGuardBand)) THEN
+               HuntUnmute;
+
+    IF QSOState <> QST_SearchAndPounce THEN Exit;
+
+    IF HuntNextPending THEN
+        BEGIN
+        HuntNext;
+        Exit;
+        END;
+
+    { Waiting for spots - look again every second, unless you started typing a call }
+
+    IF HuntWaiting AND (CallWindowString = '') AND (ElaspedSec100 (HuntLastLook) >= 100) THEN
+        HuntNext;
+    END;
+
+
+
 PROCEDURE QSOMachineObject.InitializeQSOMachine (KBFile: CINT;
                                                  RadioID: RadioType;
                                                  WinX, WinY: INTEGER);
@@ -4879,6 +5186,18 @@ PROCEDURE QSOMachineObject.InitializeQSOMachine (KBFile: CINT;
   WindowLocationY which need to be set for this specific instance. }
 
     BEGIN
+    HuntMode := False;          { Dec 2026 }
+    HuntCall := '';
+    HuntNextPending := False;
+    HuntWaiting := False;
+    HuntMuteState := 0;
+    HuntSavedAFGain := -1;
+    HuntWaitFrequency := 0;
+    HuntBaseSpeed := 0;
+    HuntLastSetSpeed := 0;
+    MarkTime (HuntTuneTime);
+    MarkTime (HuntLastLook);
+
     { Store the values in this instance }
 
     KeyboardFileDescriptor := KBFile;
@@ -5894,6 +6213,22 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                 Exit;
                 END;
 
+            { Dec 2026: hunt mode - ESC gives up on this station and goes to the
+              next one.  Except: an exchange you have typed is erased first (a
+              filled-in initial exchange doesn't count), and so is a call you
+              typed yourself. }
+
+            IF HuntMode AND (QSOState = QST_SearchAndPounce) THEN
+                IF NOT (((TBSIQ_ActiveWindow = TBSIQ_ExchangeWindow) AND (WindowString <> '') AND
+                         (WindowString <> InitialExchangeEntry (CallWindowString))) OR
+                        ((TBSIQ_ActiveWindow = TBSIQ_CallWindow) AND (WindowString <> '') AND
+                         (WindowString <> HuntCall))) THEN
+                    BEGIN
+                    HuntNextPending := True;
+                    ActionRequired := False;
+                    Exit;
+                    END;
+
            { If there is no CW to be stopped / deleted, then the next thing the ESCAPE key will
               do is erase whatever data is in the current window }
 
@@ -6234,6 +6569,18 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
               (The shared command code used ActiveRadio/ActiveBand and the
               classic windows.)  No transmit lockout - nothing is sent. }
 
+            IF ExtendedKeyChar = AltEnd THEN       { Dec 2026: band map hunt mode on/off }
+                BEGIN
+                ActionRequired := False;
+                ExtendedKeyChar := Chr (0);
+
+                IF HuntMode THEN
+                    HuntEnd
+                ELSE
+                    HuntStart;
+                Exit;
+                END;
+
             IF BandMapEnable THEN
                 BEGIN
                 BandMapCommand := FunctionKeyCommand (ExtendedKeyChar, Message);
@@ -6243,6 +6590,12 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                     BEGIN
                     ActionRequired := False;
                     ExtendedKeyChar := Chr (0);
+
+                    IF HuntMode THEN            { Dec 2026: same as ESC - next station }
+                        BEGIN
+                        HuntNextPending := True;
+                        Exit;
+                        END;
 
                     IF (QSOState = QST_CQWaitingForExchange) OR
                        (QSOState = QST_CQExchangeBeingSent) OR
@@ -6279,6 +6632,12 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                         RadioQuickDisplayTimeout := 5;
                         Exit;
                         END;
+
+                    { The Next... routines only tune when the entry is above
+                      us - on wrap-around they just set BandMapCursorData.
+                      Tune here like the classic GoToNextBandMapFrequency. }
+
+                    SetUpBandMapEntry (BandMapCursorData, Radio);
 
                     PutUpBandMapPick;
                     Exit;
@@ -6512,6 +6871,8 @@ VAR Distance, Heading, QSOCount, CursorPosition, CharPointer, Count: INTEGER;
                       END;
 
                 AltX: BEGIN
+                      Radio1QSOMachine.HuntUnmute;   { Dec 2026: don't leave a radio muted }
+                      Radio2QSOMachine.HuntUnmute;
                       TBSIQ_ExitProgram;
                       ClearKeyCache := True;
                       END;
@@ -7543,6 +7904,7 @@ VAR ControlKey, AltKey, ShiftKey: BOOLEAN;
             KeyStatus.ExtendedKey := True;
             KeyStatus.KeyChar := EndKey;
             IF ControlKey THEN KeyStatus.KeyChar := ControlEnd;
+            IF AltKey THEN KeyStatus.KeyChar := AltEnd;   { Dec 2026: hunt mode }
             END;
 
        108: BEGIN                               { Down Arrow }
@@ -8264,6 +8626,14 @@ PROCEDURE QSOMachineObject.RadioQuickDisplay (Message: STRING);
     SetColor      (SelectedColors.QuickCommandWindowColor);
 
     ClrScr;
+
+    { Dec 2026: a message wider than the window wrapped back over itself -
+      cut it to fit instead }
+
+    IF Radio = RadioOne THEN
+        Message := Copy (Message, 1, TBSIQ_R1_QuickCommandWindowRX - TBSIQ_R1_QuickCommandWindowLX)
+    ELSE
+        Message := Copy (Message, 1, TBSIQ_R2_QuickCommandWindowRX - TBSIQ_R2_QuickCommandWindowLX);
 
     Write (Message);
     RestorePreviousWindow;

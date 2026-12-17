@@ -1584,6 +1584,51 @@ VAR TempRXData: ContestExchange;
 
 
 
+FUNCTION GetInitialExchangeFromTRMASTER (Call: CallString): STRING; FORWARD;
+
+VAR MultCheckCacheCall: ARRAY [1..1000] OF CallString;   { Dec 2026 }
+    MultCheckCacheExchange: ARRAY [1..1000] OF Str40;
+    MultCheckCacheCount: INTEGER = 0;
+
+FUNCTION KnownExchangeForMultCheck (Call: CallString): STRING;
+
+{ Dec 2026: what we think this station will send - from a QSO in the
+  editable window, exchange memory (QSOs in the log), or TRMASTER.DTA.  The
+  band map mult check runs this for every entry after every QSO, so the
+  TRMASTER answer (a file read) is remembered per call.  The first two are
+  in memory and asked every time, so a station worked on another band is
+  picked up right away. }
+
+VAR TempString: STRING;
+    I: INTEGER;
+
+    BEGIN
+    TempString := VisibleLog.GetInitialExchangeFromEditableLog (Call);
+    IF TempString = '' THEN TempString := GetInitialExchangeFromExchangeMemory (Call);
+
+    IF TempString = '' THEN
+        BEGIN
+        FOR I := 1 TO MultCheckCacheCount DO
+            IF MultCheckCacheCall [I] = Call THEN
+                BEGIN
+                KnownExchangeForMultCheck := MultCheckCacheExchange [I];
+                Exit;
+                END;
+
+        TempString := GetInitialExchangeFromTRMASTER (Call);
+
+        IF MultCheckCacheCount >= 1000 THEN MultCheckCacheCount := 0;   { full - start again }
+        Inc (MultCheckCacheCount);
+        MultCheckCacheCall [MultCheckCacheCount] := Call;
+        MultCheckCacheExchange [MultCheckCacheCount] := TempString;
+        END;
+
+    GetRidOfPostcedingSpaces (TempString);
+    KnownExchangeForMultCheck := TempString;
+    END;
+
+
+
 PROCEDURE EditableLog.DetermineIfNewMult (Call: CallString; Band: BandType;
                                           Mode:ModeType; VAR MultString: Str80);
 
@@ -1593,6 +1638,8 @@ PROCEDURE EditableLog.DetermineIfNewMult (Call: CallString; Band: BandType;
   mult string.  Otherwise, a null string will be returned.  }
 
 VAR TempRXData: ContestExchange;
+    DomQTH: Str80;
+    DomMult: Str80;
 
     BEGIN
     ClearContestExchange (TempRXData);
@@ -1639,6 +1686,21 @@ VAR TempRXData: ContestExchange;
 
     IF TempRXData.ZoneMult THEN
         MultString := MultString + TempRXData.Zone;
+
+    { Dec 2026: domestic mults (NAQP states/provinces, etc) - if we know his
+      QTH from a previous QSO or TRMASTER, see if it is a new one here.  The
+      QTH is the last word of what the initial exchange would be. }
+
+    IF DoingDomesticMults THEN
+        BEGIN
+        DomQTH := GetLastString (KnownExchangeForMultCheck (Call));
+
+        IF DomQTH <> '' THEN
+            BEGIN
+            DetermineIfNewDomesticMult (DomQTH, Band, Mode, DomMult);
+            IF DomMult <> '' THEN MultString := MultString + DomMult + ' ';
+            END;
+        END;
     END;
 
 
