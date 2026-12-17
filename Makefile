@@ -16,10 +16,10 @@
 #    Public License along with TR log for linux.  If not, see
 #<http://www.gnu.org/licenses/>.
 
-RELEASE=0.62
+# The version comes from git: see src/mkversion.sh.  Nobody edits it here.
+RELEASE:=$(shell sh src/mkversion.sh)
 
 all:
-	test 2 -eq `grep -c "Linux $(RELEASE)" src/versions.inc`
 	(cd doc; make clean; make; make clean)
 	(cd src; make clean; make; make install; make clean;\
             make -f Makefile.post; make clean)
