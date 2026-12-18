@@ -66,6 +66,9 @@ type
       FUNCTION K3IsStillTalking: BOOLEAN;virtual;
       PROCEDURE SetK3TXPollMode (enable: boolean);virtual;
 
+      public
+      afgain: longint;   { Dec 2026: last AF gain the radio reported (AGnnn;), -1 = not known }
+
       protected
       freq: longint;
       mode: modetype;
@@ -132,6 +135,7 @@ begin
    debugopen := false;
    cwreverse := false;
    k3txpollmode := false;
+   afgain := -1;
 end;
 
 

@@ -856,6 +856,11 @@ Begin
           'a'..'z',
           '0'..'9',
            '-','=' : PushExt(FAltKey(ch));
+          { Dec 2026: with Caps Lock on, xterm sends ESC + upper case for
+            Alt-letter - treat it the same.  Not 'O' (ESC O starts the
+            function key sequences on Unix). }
+          'A'..'N',
+          'P'..'Z' : PushExt(FAltKey(chr(ord(ch) + 32)));
                #10 : PushKey(#10);
                '[' : State:=2;
 {$IFDEF Unix}

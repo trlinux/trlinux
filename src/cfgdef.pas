@@ -287,6 +287,7 @@ PROCEDURE SetConfigurationDefaultValues;
     Packet.AutoSpotEnable    := False;  { Any S&P dupe check makes spot }
     Packet.FT8SpotEnable     := True;
     Packet.PacketBandSpots   := False;
+    Packet.PacketIgnoreCountries := '';
     Packet.PacketBaudRate    := 2400;
     Packet.PacketBeep        := True;
     Packet.PacketLogFileName := '';

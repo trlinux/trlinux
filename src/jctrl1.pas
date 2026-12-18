@@ -62,6 +62,7 @@ TYPE MenuEntryType = (NoMenuEntry,
                       BNA,
                       BSA,
                       BET,
+                      BQN,  { Nov-2026 BIG QSO NUMBERS }
                       BRL,
                       BPD,
                       SAS,
@@ -223,12 +224,15 @@ TYPE MenuEntryType = (NoMenuEntry,
                       SBD,  { Space Bar Dupe Enable }
                       SQR,
                       SPS, {KK1L: 6.71 StereoPinState}
+                      STP,  { Nov-2026 STOP TRANSMISSION PULSE LENGTH }
                       SRP,
                       SWP,
                       SWR,
                       TAB,
                       TBM,
                       TBF,
+                      TBQ,  { Nov-2026 TBSIQ QUESTION MARK INTERLEAVE }
+                      TBR,  { Nov-2026 TBSIQ RIGHT SHIFT SELECTS RADIO }
                       TMR,
                       TOT,
                       TDL, { TRMASTER.DTA file location }
@@ -261,7 +265,7 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
 
 IMPLEMENTATION
 
-uses linuxsound,beep,foot,keyers,so2r;
+uses linuxsound,beep,foot,keyers,so2r,bigqso,keyerard;
 
 FUNCTION Description (Line: MenuEntryType): Str80;
 
@@ -302,6 +306,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       BNA: Description := 'BEEP ENABLE';
       BSA: Description := 'BEEP SOUNDCARD ENABLE';
       BET: Description := 'BEEP EVERY 10 QSOS';
+      BQN: Description := 'BIG QSO NUMBERS';
       BRL: Description := 'BIG REMAINING LIST';
       BPD: Description := 'BROADCAST ALL PACKET DATA';
 
@@ -478,6 +483,7 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       SBD: Description := 'SPACE BAR DUPE CHECK ENABLE';
       SQR: Description := 'SPRINT QSY RULE';
       SPS: Description := 'STEREO PIN HIGH'; {KK1L: 6.71}
+      STP: Description := 'STOP TRANSMISSION PULSE LENGTH';
       SRP: Description := 'SWAP PACKET SPOT RADIOS';
       SSE: Description := 'SELF SPOT ENABLE';
       SWP: Description := 'SWAP PADDLES';
@@ -486,6 +492,8 @@ FUNCTION Description (Line: MenuEntryType): Str80;
       TAB: Description := 'TAB MODE';
       TBM: Description := 'TBSIQ DUAL MODE';
       TBF: Description := 'TBSIQ FOOTSWITCH LOCKOUT';
+      TBQ: Description := 'TBSIQ QUESTION MARK INTERLEAVE';
+      TBR: Description := 'TBSIQ RIGHT SHIFT SELECTS RADIO';
       TMR: Description := 'TEN MINUTE RULE';
       TOT: Description := 'TOTAL OFF TIME';
       TDL: Description := 'TRMASTER.DTA LOCATION';
@@ -569,6 +577,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
       BET: Write (BeepEvery10QSOs);
       BRL: Write (BigRemainingList);
       BPD: Write (Packet.BroadcastAllPacketData);
+      BQN: Write (BigQSONumbers);
 
       CAU: Write (CallsignUpdateEnable);
 
@@ -832,6 +841,7 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
       SAD: Write (SendAltDSpotsToPacket);
       SCF: Write (SendCompleteFourLetterCall);
       SPS: Write (StereoPinState); {KK1L: 6.71}
+      STP: Write (StopTransmissionPulseLength);
       SQI: Write (SendQSOImmediately);
       SKE: Write (ShiftKeyEnable);
       SIN: Write (ShortIntegers);
@@ -860,6 +870,8 @@ PROCEDURE DisplayStatusLine (Line: MenuEntryType; Active: BOOLEAN);
 
       TBM: Write (TBSIQDualMode);
       TBF: Write (TBSIQFootSwitchLockout);
+      TBQ: Write (TBSIQQuestionMarkInterleave);
+      TBR: Write (TBSIQRightShiftSelectsRadio);
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('NONE');
@@ -1086,6 +1098,11 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('All packet data sent to network')
            ELSE
                Write ('Only spots and talk data to network');
+
+      BQN: IF BigQSONumbers THEN
+               Write ('TBSIQ QSO numbers in two big windows')
+           ELSE
+               Write ('No big QSO number windows');
 
       {KK1L: 6.65}
       SAS: IF CallWindowShowAllSpots THEN
@@ -1717,6 +1734,8 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
            ELSE
                Write ('Stereo Control Pin low');
 
+      STP: Write ('2BSIQ SSB PTT pulse to stop other radio (x 4 ms)');
+
       SQI: IF SendQSOImmediately THEN
                Write ('QSO sent to network when logged')
            ELSE
@@ -1800,6 +1819,16 @@ PROCEDURE DisplayInfoLine (Line: MenuEntryType; Active: BOOLEAN);
                Write ('Wait for CW to be done')
            ELSE
                Write ('Interrupt CW and instant PTT');
+
+      TBQ: IF TBSIQQuestionMarkInterleave THEN
+               Write ('? slips into other radio CW (SO2R Mini)')
+           ELSE
+               Write ('? waits for other radio CW to finish');
+
+      TBR: IF TBSIQRightShiftSelectsRadio THEN
+               Write ('Right shift alone makes its radio active')
+           ELSE
+               Write ('Right shift only works as a shift key');
 
       TMR: CASE TenMinuteRule OF
                NoTenMinuteRule: Write ('No ten minute display');

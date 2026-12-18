@@ -138,6 +138,8 @@ TYPE
 
         PROCEDURE Timer;override;                                { Does nothing }
 
+        FUNCTION  SendQuestionMarkOnInactiveRadio: BOOLEAN;override;  { TRCW V7 0x1C command }
+
         PROCEDURE UnInitializeKeyer;override;
 
         { SO2R stuff for now }
@@ -179,19 +181,69 @@ VAR ArduinoDebug: BOOLEAN;
 
 IMPLEMENTATION
 
-Uses keycode,linuxsound,xkb,sysutils;
+Uses keycode,linuxsound,xkb,sysutils,baseunix;
 
-PROCEDURE AppendDebugFile (Text: STRING);
+{ arduino.txt: a log of what TR asks the Arduino keyer to do.  One line per event,
+  'DD-MON-YY HH:MM:SS: text'.  The keyer is polled constantly, so polls are not
+  logged (they used to make the file grow by megabytes and cost CPU on every poll).
+  Sent CW is collected into one 'Sent: ...' line per message, written when the
+  text pauses for a second or before the next event is logged.  Dec 2026. }
+
+VAR DebugSentText: STRING;
+    DebugSentTime: TDateTime;
+    DebugSentStart: STRING;        { date/time of the first character of the message }
+
+PROCEDURE WriteStampedLine (Stamp: STRING; Text: STRING);
 
 VAR DebugFileWrite: TEXT;
 
     BEGIN
+    OpenFileForAppend (DebugFileWrite, 'arduino.txt');
+    WriteLn (DebugFileWrite, Stamp, ': ', Text);
+    Close (DebugFileWrite);
+    END;
+
+PROCEDURE WriteDebugLine (Text: STRING);
+
+    BEGIN
+    WriteStampedLine (GetDateString + ' ' + GetFullTimeString, Text);
+    END;
+
+PROCEDURE FlushDebugSentText;
+
+    BEGIN
+    IF DebugSentText <> '' THEN
+        BEGIN
+        WriteStampedLine (DebugSentStart, 'Sent: ' + DebugSentText);
+        DebugSentText := '';
+        END;
+    END;
+
+PROCEDURE AppendDebugFile (Text: STRING);
+
+    BEGIN
     IF ArduinoDebug THEN
         BEGIN
-        OpenFileForAppend (DebugFileWrite, 'arduino.txt');
-        WriteLn (DebugFileWrite, GetFullTimeString, ': ', Text);
-        Close (DebugFileWrite);
+        FlushDebugSentText;
+        WriteDebugLine (Text);
         END;
+    END;
+
+PROCEDURE DebugSentCharacter (Character: CHAR);
+
+    BEGIN
+    IF NOT ArduinoDebug THEN Exit;
+    IF Length (DebugSentText) >= 200 THEN FlushDebugSentText;
+    IF DebugSentText = '' THEN DebugSentStart := GetDateString + ' ' + GetFullTimeString;
+    DebugSentText := DebugSentText + Character;
+    DebugSentTime := Now;
+    END;
+
+PROCEDURE DebugSentIdleCheck;    { called from the keyer polls - cheap when idle }
+
+    BEGIN
+    IF (DebugSentText <> '') AND (Now - DebugSentTime > 1.0 / 86400.0) THEN
+        FlushDebugSentText;
     END;
 
 
@@ -397,6 +449,38 @@ PROCEDURE ArduinoKeyer.SetLatch (On: BOOLEAN);
     END;
 
 
+
+FUNCTION WaitForArduinoReply (Port: serialportx): BOOLEAN;
+
+{ Dec 2026: wait for the SO2R Mini's reply to a query without spinning.  The
+  old REPEAT UNTIL CharReady loops were non-blocking reads in a tight loop
+  (hundreds of thousands of read() calls a second while the reply crossed USB
+  at 19200 baud - the classic UI polls the footswitch on every pass).  Nap
+  100 us between looks; give up after about 250 ms (returns FALSE) so a lost
+  reply can't hang TR.  Same as the Nov 2026 CWStillBeingSent fix. }
+
+VAR Waits: INTEGER;
+    WaitReq, WaitRem: TimeSpec;
+
+    BEGIN
+    WaitForArduinoReply := True;
+    Waits := 0;
+    WaitReq.tv_sec := 0;
+    WaitReq.tv_nsec := 100000;   { 100 microseconds }
+
+    WHILE NOT Port.CharReady DO
+        BEGIN
+        Inc (Waits);
+        IF Waits > 2500 THEN
+            BEGIN
+            WaitForArduinoReply := False;
+            Exit;
+            END;
+        fpNanoSleep (@WaitReq, @WaitRem);
+        END;
+    END;
+
+
 FUNCTION ArduinoKeyer.GetHeadphoneMode: hmode_t;
 
 { Just returning whatever value was pass down - not used by SO2R mini }
@@ -428,7 +512,7 @@ FUNCTION ArduinoKeyer.footswitchpressed:boolean;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN FootSwitchPressed := False; Exit; END;   { Dec 2026: was a spin wait }
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: FootSwitchPressed := False;
@@ -545,9 +629,9 @@ VAR DelayLoops: INTEGER;
 
             IF Length (Version) = 7 THEN  { We have enough characters }
                 BEGIN
-                IF Copy (Version, 1, 7) <> 'TRCW V6' THEN
+                IF Copy (Version, 1, 7) <> 'TRCW V7' THEN
                     BEGIN
-                    WriteLn ('Expected TRCW V6 response from SO2R Mini.  Received ', Version);
+                    WriteLn ('Expected TRCW V7 response from SO2R Mini.  Received ', Version);
                     WaitForKeyPressed;
                     Halt;
                     END;
@@ -899,7 +983,7 @@ PROCEDURE ArduinoKeyer.AddCharacterToBuffer (Character: char);
         IF KeyerInitialized THEN
             ArduinoKeyerPort.PutChar (Character);  { Just send it along }
 
-    AppendDebugFile ('AddCharacterToBuffer = ' + Character);
+    DebugSentCharacter (Character);
     END;
 
 
@@ -988,11 +1072,11 @@ VAR ArduinoCount: INTEGER;
 
         { Warning - we could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN GetCountsSinceLastCW := 0; Exit; END;   { Dec 2026: was a spin wait }
 
         ArduinoCountsLoByte := Integer (ArduinoKeyerPort.ReadChar);
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN GetCountsSinceLastCW := 0; Exit; END;   { Dec 2026: was a spin wait }
 
         ArduinoCountsHiByte := Integer (ArduinoKeyerPort.ReadChar);
 
@@ -1007,7 +1091,7 @@ VAR ArduinoCount: INTEGER;
     ELSE
         GetCountsSinceLastCW := 0;  { what would be a better default? }
 
-    AppendDebugFile ('GetCountsSinceLastCW');
+    DebugSentIdleCheck;
     END;
 
 
@@ -1270,15 +1354,34 @@ FUNCTION ArduinoKeyer.CWStillBeingSent: BOOLEAN;
   the PTT TurnOff timer.  But for now - we will just use it a originally
   intended }
 
+VAR WaitReq, WaitRem: TimeSpec;
+    Waits: INTEGER;
+
     BEGIN
     IF KeyerInitialized THEN
         BEGIN
         ClearOutAnyIncomingCharacters;
         ArduinoKeyerPort.PutChar (Char ($0C));  { Ask if CW still being sent }
 
-        { WARNING!!  We could get trapped here }
+        { Nov-2026: this used to be REPEAT UNTIL CharReady - a tight loop that did
+          thousands of read() calls (about a million a second, most of a CPU core)
+          while the reply crossed USB.  Now we nap 100 us between looks, and give up
+          after about 250 ms so a lost reply can't trap us here forever. }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        Waits := 0;
+        WaitReq.tv_sec := 0;
+        WaitReq.tv_nsec := 100000;   { 100 microseconds }
+
+        WHILE NOT ArduinoKeyerPort.CharReady DO
+            BEGIN
+            Inc (Waits);
+            IF Waits > 2500 THEN
+                BEGIN
+                CWStillBeingSent := False;   { No answer - assume done rather than hang }
+                Exit;
+                END;
+            fpNanoSleep (@WaitReq, @WaitRem);
+            END;
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: CWStillBeingSent := False;  { PTT dropped }
@@ -1313,7 +1416,7 @@ FUNCTION ArduinoKeyer.PTTAssertedStill: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN PTTAssertedStill := False; Exit; END;   { Dec 2026: was a spin wait }
 
         CASE Integer (ArduinoKeyerPort.ReadChar) OF
             0: PTTAssertedStill := False;     { PTT dropped }
@@ -1324,7 +1427,7 @@ FUNCTION ArduinoKeyer.PTTAssertedStill: BOOLEAN;
     ELSE
         PTTAssertedStill := False;
 
-    AppendDebugFile ('Called PTTAssertedStill');
+    DebugSentIdleCheck;
     END;
 
 
@@ -1344,7 +1447,7 @@ FUNCTION ArduinoKeyer.BufferEmpty: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN BufferEmpty := True; Exit; END;   { Dec 2026: was a spin wait }
 
         BufferEmpty := Integer (ArduinoKeyerPort.ReadChar) = 0;
         END
@@ -1380,7 +1483,7 @@ FUNCTION ArduinoKeyer.DeleteLastCharacter: BOOLEAN;
 
         { WARNING!!  We could get trapped here }
 
-        REPEAT UNTIL ArduinoKeyerPort.CharReady;
+        IF NOT WaitForArduinoReply (ArduinoKeyerPort) THEN BEGIN DeleteLastCharacter := False; Exit; END;   { Dec 2026: was a spin wait }
 
         DeleteLastCharacter := Integer (ArduinoKeyerPort.ReadChar) = 1;
         END;
@@ -1388,9 +1491,32 @@ FUNCTION ArduinoKeyer.DeleteLastCharacter: BOOLEAN;
 
 
 
+FUNCTION ArduinoKeyer.SendQuestionMarkOnInactiveRadio: BOOLEAN;
+
+{ New in Nov-2026 with TRCW V7 firmware.  The 0x1C command (no data byte)
+  tells the SO2R Mini to send a ? on the inactive radio.  If a message is
+  being sent on the active radio, the next word space in that message is
+  replaced with: drop PTT on active radio, PTT on inactive radio, send ?,
+  then back to the active radio to finish the message.  If nothing is being
+  sent, the ? goes out right away.  The active radio does not change.
+
+  Note: send this AFTER the message on the active radio has started.  It
+  returns TRUE if the command was sent. }
+
+    BEGIN
+    SendQuestionMarkOnInactiveRadio := False;
+    IF NOT KeyerInitialized THEN Exit;
+
+    ArduinoKeyerPort.PutChar (Char ($1C));
+    AppendDebugFile ('SendQuestionMarkOnInactiveRadio');
+    SendQuestionMarkOnInactiveRadio := True;
+    END;
+
+
+
 PROCEDURE ArduinoKeyer.FlushCWBuffer;
 
-{ Was sending $13 to finish current character but that resulted in PTT errors
+{ Was sending $13Okay   to finish current character but that resulted in PTT errors
   so amd trying $12 }
 
     BEGIN
@@ -1399,6 +1525,7 @@ PROCEDURE ArduinoKeyer.FlushCWBuffer;
     END;
 
     BEGIN
-    ArduinoDebug := True;  { Set to true to get some debug data }
-    StopTransmissionPulseLength := 0;  { default }
+    ArduinoDebug := True;  { arduino.txt event log (polls are not logged) }
+    DebugSentText := '';
+    StopTransmissionPulseLength := 10;  { default 40 ms (Nov-2026: was 0, which sent no stop pulse at all) }
     END.

@@ -855,18 +855,54 @@ VAR TempQTH: QTHRecord;
 
     IF CMD = 'CROATIAN' THEN
         BEGIN
+        { Dec 2026: updated to the current 9A DX Contest (Croatian DX Contest)
+          rules - 3rd full weekend of December, CW and SSB.  Everybody works
+          everybody.  DX stations send RST + ITU zone, 9A stations send RST +
+          license plate (county) abbreviation from 9ADX.DOM.  Mults: ITU zones,
+          9A counties and DXCC/WAE countries, each on each band and mode.
+          Night bonus in CroatianQSOPointMethod. }
+
         scorerpt.setcontest ('9A-DX');
 
-        ActiveQSOPointMethod := CroatianQSOPointMethod;
-        ActiveDomesticMult := NoDomesticMults;
-        ActiveDXMult := CQDXCC;
-        ActiveExchange := RSTQSONumberExchange;
-        ActiveZoneMult := NoZoneMults;
+        LastLocateCall := '';
+        LocateCall (MyCall, TempQTH, True);
+        Str (CountryTable.GetZone (MyCall),  MyZone);
 
-        ContestName := 'Croatian';
-        QSOByBand := True;
+        ActiveDomesticMult := DomesticFile;
+        DomesticQTHDataFileName := '9ADX.DOM';
+
+        ActiveDXMult := CQDXCC;           { DXCC + WAE }
+        ActiveExchange := RSTZoneOrSocietyExchange;
+        ActiveInitialExchange := ZoneInitialExchange;
+        ActiveQSOPointMethod := CroatianQSOPointMethod;
+        ActiveZoneMult := ITUZones;
+
+        ContestName := 'Croatian DX';
+
+        CQExchangeR1 := ' $5NN ' + MyZone;
+        CQExchangeR2 := ' $5NN ' + MyZone;
+
+        ExchangeFunctionKeyMenu := 'F1-DE  F2-Ex  F3-RST  F4-Zone F5-Cl+Ex F8-EE  F9-?  Alt = Ask for his';
         MultByBand := True;
-        SetUpRSTQSONumberExchange;
+        MultByMode := True;
+        QSOByBand  := True;
+        QSOByMode  := True;
+
+        RepeatSearchAndPounceExchangeR1 := '5NN ' + MyZone;
+        RepeatSearchAndPounceExchangeR2 := '5NN ' + MyZone;
+
+        SearchAndPounceExchangeR1 := '~ %5NN ' + MyZone;
+        SearchAndPounceExchangeR2 := '~ %5NN ' + MyZone;
+
+        SetCQMemoryString (CW, F3, '5NN ' + MyZone);
+
+        SetExMemoryString (CW, F3, '5NN');
+        SetExMemoryString (CW, F4, MyZone);
+        SetExMemoryString (CW, F5, '@ DE \ 5NN ' + MyZone);
+
+        SetExMemoryString (CW, AltF3, 'RST?');
+        SetExMemoryString (CW, AltF4, 'ZONE?');
+
         FoundContest := True;
         END;
 

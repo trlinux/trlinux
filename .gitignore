@@ -2,6 +2,7 @@
 *.ppu
 doc/trloglinux.pdf
 src/trlog
+src/versions.inc
 src/post
 log/trlog
 log/post

@@ -656,6 +656,27 @@ VAR
 
     IncrementTimeEnable: BOOLEAN;
     InEditBandMap: BOOLEAN; {KK1L 6.65}
+
+    { Dec 2026 - "sticky" Control-End band map mode (classic UI).  Control-End
+      turns it on; after each S&P QSO is logged (or given up with ESC) the band
+      map comes back with the next non-dupe station highlighted.  Control-End
+      again, or ESC in the band map, or going back to CQ mode turns it off. }
+
+    StickyBandMap:        BOOLEAN;
+    StickyBandMapPending: BOOLEAN;   { re-open the band map at the next key wait }
+    StickyBandMapFreq:    LONGINT;   { station just worked or given up on }
+    BandMapPickCall:      CallString; { picked from the band map during auto-CQ: go to S&P with it }
+    BandMapCallPending:   BOOLEAN;   { F1 in the band map: call the picked station (S&P RETURN) }
+    BandMapTypedChar:     CHAR;      { letter/digit typed in the sticky band map: start a call with it }
+    BandMapF9Hook:        PROCEDURE; { Dec 2026: sends the S&P F9 memory (usually ?) from the band map }
+    BandMapAltXPending:   BOOLEAN;   { Dec 2026: Alt-X pressed in the band map - exit the program }
+    BandMapPacketHook:    PROCEDURE; { Dec 2026: reads packet spots while we sit in the band map }
+    BandMapAddCount:      LONGINT;   { Dec 2026: bumped every time a band map entry is added }
+    BandMapVisited:       ARRAY [1..300] OF Str20;   { sticky mode: stations already jumped to }
+    SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
+    SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
+    NumberSpotSpeeds:     INTEGER;
+    NumberBandMapVisited: INTEGER;
     InitialExchangeCursorPos: InitialExchangeCursorPosType;
 
     JustLoadingBandMapWithNoRadio: BOOLEAN; {KK1L: 6.68}
@@ -847,6 +868,17 @@ VAR
 
     TBSIQFootSwitchLockout: BOOLEAN;  { When TRUE, PTT is delayed until CW done }
 
+    TBSIQRightShiftSelectsRadio: BOOLEAN;  { Nov-2026: When TRUE, pressing and releasing
+                                             the right shift key by itself on a keyboard
+                                             makes that keyboard's radio the active one
+                                             (like Alt-R, but only if not active already) }
+
+    TBSIQQuestionMarkInterleave: BOOLEAN;  { Nov-2026: When TRUE, a function key whose
+                                             message is just ? - pressed while the other
+                                             radio is sending CW - is sent by the SO2R
+                                             Mini in place of the next word space of the
+                                             other radio's message (TRCW V7 0x1C). }
+
     TenMinuteRule:  TenMinuteRuleType;
     TenMinuteTime:  TenMinuteTimeRecord;
     TimeSpentByBand: ARRAY [Band160..Band10] OF INTEGER;
@@ -901,6 +933,7 @@ VAR
   PROCEDURE ClearWindow (WindowName: WindowType);
 
   PROCEDURE DecrementBandMapTimes;
+  PROCEDURE ClearBandMap;
   PROCEDURE DecrementQTCCount (Call: CallString; Count: INTEGER);
 
   PROCEDURE DeleteBandMapCallFromN4OGWBandmap (Call: Callstring);
@@ -974,6 +1007,8 @@ VAR
   PROCEDURE IncrementTime (Count: INTEGER);
 
   PROCEDURE LoadBandMap;
+  PROCEDURE RememberSpotSpeed (Call: CallString; WPM: INTEGER);
+  FUNCTION  SpotSpeedFor (Call: CallString): INTEGER;
   PROCEDURE LookForOnDeckCall (VAR ExchangeString: Str80);
 
   FUNCTION  NextNonDupeEntryInBandMap (Band: BandType; Mode: ModeType): BOOLEAN;
@@ -990,6 +1025,11 @@ VAR
 
   PROCEDURE QuickDisplay (Prompt: Str80);
   PROCEDURE QuickDisplay2 (Prompt: Str80);   { Next line down }
+  PROCEDURE ShowStickyBandMapMessage;
+  PROCEDURE EndStickyBandMap;
+  PROCEDURE SetBandMapCursorAfter (AfterFreq: LONGINT);
+  FUNCTION  NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;  { Dec 2026 }
+  PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);  { Dec 2026 }
   PROCEDURE QuickDisplayError (Prompt: Str80);
 
   FUNCTION  QuickEditInteger (Prompt: Str80; MaxInputLength: INTEGER): LONGINT;
@@ -2777,6 +2817,263 @@ PROCEDURE QuickDisplay2 (Prompt: Str80);
     END;
 
 
+PROCEDURE ShowStickyBandMapMessage;
+
+{ The "you are in sticky band map mode" reminder - second quick command line }
+
+    BEGIN
+    IF NOT StickyBandMap THEN Exit;
+    SaveSetAndClearActiveWindow (QuickCommand2Window);
+    TextColor (Yellow);
+    TextBackground (Black);
+    Write ('BAND MAP MODE  F1=call  RET=select  Ctrl-End or ESC in band map=exit');
+    RestorePreviousWindow;
+    END;
+
+
+PROCEDURE EndStickyBandMap;
+
+    BEGIN
+    StickyBandMapPending := False;
+    BandMapCallPending := False;
+    NumberBandMapVisited := 0;
+    RestoreBandMapBaseSpeed;        { Dec 2026 }
+    IF NOT StickyBandMap THEN Exit;
+    StickyBandMap := False;
+    RemoveWindow (QuickCommand2Window);
+    END;
+
+
+FUNCTION BandMapVisitedKey (Entry: BandMapEntryPointer): Str20;
+
+{ Dec 2026: visited stations are remembered per band - a station checked on
+  40 is still new on 80 (2BSIQ hunt mode has one radio on each band). }
+
+VAR EntryBand: BandType;
+    EntryMode: ModeType;
+
+    BEGIN
+    EntryMode := NoMode;
+    GetBandMapBandModeFromFrequency (Entry^.Frequency, EntryBand, EntryMode);
+    BandMapVisitedKey := BandMapExpandedString (Entry^.Call) + '@' + Chr (Ord ('A') + Ord (EntryBand));
+    END;
+
+
+
+PROCEDURE MarkBandMapVisited (Entry: BandMapEntryPointer);
+
+{ Dec 2026: sticky mode remembers stations it has already sent you to (or
+  that you picked) so the automatic jump doesn't keep offering them.  When
+  the list is full the oldest one is dropped. }
+
+VAR Key: Str20;
+    I: INTEGER;
+
+    BEGIN
+    IF Entry = Nil THEN Exit;
+    Key := BandMapVisitedKey (Entry);
+    FOR I := 1 TO NumberBandMapVisited DO
+        IF BandMapVisited [I] = Key THEN Exit;
+    IF NumberBandMapVisited >= 300 THEN
+        BEGIN
+        FOR I := 1 TO 299 DO BandMapVisited [I] := BandMapVisited [I + 1];
+        NumberBandMapVisited := 299;
+        END;
+    Inc (NumberBandMapVisited);
+    BandMapVisited [NumberBandMapVisited] := Key;
+    END;
+
+
+
+FUNCTION BandMapWasVisited (Entry: BandMapEntryPointer): BOOLEAN;
+
+VAR Key: Str20;
+    I: INTEGER;
+
+    BEGIN
+    BandMapWasVisited := False;
+    Key := BandMapVisitedKey (Entry);
+    FOR I := 1 TO NumberBandMapVisited DO
+        IF BandMapVisited [I] = Key THEN
+            BEGIN
+            BandMapWasVisited := True;
+            Exit;
+            END;
+    END;
+
+
+
+PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);
+
+{ Dec 2026: 2BSIQ hunt mode starting on a band forgets that band only - the
+  other radio's hunt on its band keeps its list. }
+
+VAR I, J: INTEGER;
+    BandChar: CHAR;
+
+    BEGIN
+    BandChar := Chr (Ord ('A') + Ord (VisitedBand));
+    J := 0;
+    FOR I := 1 TO NumberBandMapVisited DO
+        IF BandMapVisited [I] [Length (BandMapVisited [I])] <> BandChar THEN
+            BEGIN
+            Inc (J);
+            BandMapVisited [J] := BandMapVisited [I];
+            END;
+    NumberBandMapVisited := J;
+    END;
+
+
+
+FUNCTION BandMapFreshness (Entry: BandMapEntryPointer): INTEGER;
+
+{ 0 = white (newest), 1 = yellow, 2 = light blue, 3 = blue - same rules as the display }
+
+VAR MinutesLeft: INTEGER;
+
+    BEGIN
+    MinutesLeft := Entry^.StatusByte AND $3F;
+    IF MinutesLeft > (BandMapDecayTime * 0.96) THEN BandMapFreshness := 0 ELSE
+        IF MinutesLeft > (BandMapDecayTime * 0.83) THEN BandMapFreshness := 1 ELSE
+            IF MinutesLeft > (BandMapDecayTime * 0.5) THEN BandMapFreshness := 2 ELSE
+                BandMapFreshness := 3;
+    END;
+
+
+
+PROCEDURE SetBandMapCursorAfter (AfterFreq: LONGINT);
+
+{ Sticky Control-End mode: after a QSO (or giving up on one) pick the next
+  station.  Dec 13 2026 (Tree): freshest spots first - white, then yellow,
+  light blue, blue - skipping stations we already jumped to.  Within a color,
+  the first one above AfterFreq, wrapping to the bottom of the band.  If
+  everything has been visited, the first non-dupe above AfterFreq (or the
+  last non-dupe).  Only entries on the band map band/mode are considered. }
+
+VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
+    Best: ARRAY [0..3] OF BandMapEntryPointer;       { first above AfterFreq, per color }
+    BestWrap: ARRAY [0..3] OF BandMapEntryPointer;   { first in the band, per color }
+    Tier: INTEGER;
+    BeaconCall: Str20;
+
+    BEGIN
+    FOR Tier := 0 TO 3 DO
+        BEGIN
+        Best [Tier] := nil;
+        BestWrap [Tier] := nil;
+        END;
+
+    LastNonDupe := nil;
+    NextNonDupe := nil;
+
+    Entry := BandMapFirstEntryList [BandMapBand, BandMapMode];
+
+    WHILE Entry <> nil DO
+        BEGIN
+        BeaconCall := BandMapExpandedString (Entry^.Call);
+
+        IF ((Entry^.StatusByte AND $40) = 0) AND        { not a dupe }
+           (Copy (BeaconCall, Length (BeaconCall) - 1, 2) <> '/B') THEN   { and not a beacon }
+            BEGIN
+            LastNonDupe := Entry;
+            IF (NextNonDupe = nil) AND (Entry^.Frequency > AfterFreq) THEN NextNonDupe := Entry;
+
+            IF NOT BandMapWasVisited (Entry) THEN
+                BEGIN
+                Tier := BandMapFreshness (Entry);
+                IF BestWrap [Tier] = nil THEN BestWrap [Tier] := Entry;
+                IF (Best [Tier] = nil) AND (Entry^.Frequency > AfterFreq) THEN Best [Tier] := Entry;
+                END;
+            END;
+
+        Entry := Entry^.NextEntry;
+        END;
+
+    FOR Tier := 0 TO 3 DO
+        BEGIN
+        IF Best [Tier] <> nil THEN
+            BEGIN
+            BandMapCursorData := Best [Tier];
+            MarkBandMapVisited (BandMapCursorData);
+            Exit;
+            END;
+        IF BestWrap [Tier] <> nil THEN
+            BEGIN
+            BandMapCursorData := BestWrap [Tier];
+            MarkBandMapVisited (BandMapCursorData);
+            Exit;
+            END;
+        END;
+
+    IF NextNonDupe <> nil THEN
+        BandMapCursorData := NextNonDupe
+    ELSE
+        IF LastNonDupe <> nil THEN BandMapCursorData := LastNonDupe;
+    END;
+
+
+
+
+FUNCTION NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;
+
+{ Dec 2026: 2BSIQ hunt mode.  Same choice as SetBandMapCursorAfter - freshest
+  color first, not visited, not a dupe, not a /B beacon, first one above
+  AfterFreq wrapping to the bottom - but on the given band/mode, and nil when
+  there is nothing new (no falling back to stations already visited).  The
+  station returned is marked visited.  New multipliers come first (NAQP: a
+  mult on each band), then everyone else - freshest first within each. }
+
+VAR Entry: BandMapEntryPointer;
+    Best: ARRAY [0..7] OF BandMapEntryPointer;       { 0-3 mults, 4-7 the rest }
+    BestWrap: ARRAY [0..7] OF BandMapEntryPointer;
+    Tier: INTEGER;
+    EntryCall: Str20;
+
+    BEGIN
+    NextNewBandMapEntry := nil;
+
+    FOR Tier := 0 TO 7 DO
+        BEGIN
+        Best [Tier] := nil;
+        BestWrap [Tier] := nil;
+        END;
+
+    Entry := BandMapFirstEntryList [EntryBand, EntryMode];
+
+    WHILE Entry <> nil DO
+        BEGIN
+        EntryCall := BandMapExpandedString (Entry^.Call);
+
+        IF ((Entry^.StatusByte AND $40) = 0) AND
+           (Copy (EntryCall, 1, 3) <> 'CQ/') AND
+           (Copy (EntryCall, Length (EntryCall) - 1, 2) <> '/B') AND
+           (NOT BandMapWasVisited (Entry)) THEN
+               BEGIN
+               Tier := BandMapFreshness (Entry);
+               IF (Entry^.StatusByte AND $80) = 0 THEN Tier := Tier + 4;   { not a mult }
+               IF BestWrap [Tier] = nil THEN BestWrap [Tier] := Entry;
+               IF (Best [Tier] = nil) AND (Entry^.Frequency > AfterFreq) THEN Best [Tier] := Entry;
+               END;
+
+        Entry := Entry^.NextEntry;
+        END;
+
+    FOR Tier := 0 TO 7 DO
+        BEGIN
+        IF Best [Tier] <> nil THEN Entry := Best [Tier] ELSE Entry := BestWrap [Tier];
+
+        IF Entry <> nil THEN
+            BEGIN
+            MarkBandMapVisited (Entry);
+            NextNewBandMapEntry := Entry;
+            Exit;
+            END;
+        END;
+    END;
+
+
+
+
 PROCEDURE QuickDisplayError (Prompt: Str80);
 
     BEGIN
@@ -3193,6 +3490,37 @@ VAR TempString: Str80;
     END;
 
 
+
+PROCEDURE ClearBandMap;
+
+{ Dec 2026: CLEARBANDMAP typed in the call window - remove every entry. }
+
+VAR Band: BandType;
+    Mode: ModeType;
+    Entry, NextOne: BandMapEntryPointer;
+
+    BEGIN
+    FOR Band := Band160 TO Band2 DO
+        FOR Mode := CW TO FM DO
+            BEGIN
+            Entry := BandMapFirstEntryList [Band, Mode];
+            WHILE Entry <> nil DO
+                BEGIN
+                NextOne := Entry^.NextEntry;
+                Dispose (Entry);
+                Entry := NextOne;
+                END;
+            BandMapFirstEntryList [Band, Mode] := nil;
+            END;
+
+    BandMapCursorData := nil;
+    BandMapBlinkingCallRecord := nil;
+    BandMapBlinkingCall := '';
+    NumberBandMapVisited := 0;
+    FirstDisplayedBandMapColumn := 0;
+    DisplayBandMap;
+    END;
+
 
 PROCEDURE DecrementBandMapTimes;
 
@@ -4663,6 +4991,7 @@ VAR LastBandMapEntryRecord: BandMapEntryPointer;
     Band: BandType;
 
     BEGIN
+    Inc (BandMapAddCount);   { Dec 2026 }
     IF NOT BandMapEnable THEN
         BEGIN
         { Send to N4OGW bandmap if it is enabled }
@@ -4886,6 +5215,105 @@ VAR Row, Column, ColumnOffset: INTEGER;
 
 
 
+PROCEDURE RememberSpotSpeed (Call: CallString; WPM: INTEGER);
+
+{ Dec 2026: remember the CW speed a skimmer/RBN spot gave for this call.
+  Used to set our speed when we pick him from the band map. }
+
+VAR I: INTEGER;
+
+    BEGIN
+    IF (WPM < 10) OR (WPM > 60) OR (Call = '') THEN Exit;   { Dec 2026: 10-60 (Tree) }
+
+    FOR I := 1 TO NumberSpotSpeeds DO
+        IF SpotSpeedCall [I] = Call THEN
+            BEGIN
+            SpotSpeedWPM [I] := WPM;
+            Exit;
+            END;
+
+    IF NumberSpotSpeeds >= 2000 THEN    { full - drop the oldest half }
+        BEGIN
+        FOR I := 1 TO 1000 DO
+            BEGIN
+            SpotSpeedCall [I] := SpotSpeedCall [I + 1000];
+            SpotSpeedWPM  [I] := SpotSpeedWPM  [I + 1000];
+            END;
+        NumberSpotSpeeds := 1000;
+        END;
+
+    Inc (NumberSpotSpeeds);
+    SpotSpeedCall [NumberSpotSpeeds] := Call;
+    SpotSpeedWPM  [NumberSpotSpeeds] := WPM;
+    END;
+
+
+
+FUNCTION SpotSpeedFor (Call: CallString): INTEGER;
+
+VAR I: INTEGER;
+
+    BEGIN
+    SpotSpeedFor := 0;
+    FOR I := NumberSpotSpeeds DOWNTO 1 DO
+        IF SpotSpeedCall [I] = Call THEN
+            BEGIN
+            IF (SpotSpeedWPM [I] >= 10) AND (SpotSpeedWPM [I] <= 60) THEN
+                SpotSpeedFor := SpotSpeedWPM [I];
+            Exit;
+            END;
+    END;
+
+
+
+PROCEDURE SaveSpotSpeeds;
+
+VAR F: TEXT;
+    I: INTEGER;
+
+    BEGIN
+    {$I-}
+    Assign (F, 'SPOTWPM.TXT');
+    Rewrite (F);
+    IF IOResult <> 0 THEN Exit;
+    FOR I := 1 TO NumberSpotSpeeds DO
+        WriteLn (F, SpotSpeedCall [I], ' ', SpotSpeedWPM [I]);
+    Close (F);
+    {$I+}
+    END;
+
+
+
+PROCEDURE LoadSpotSpeeds;
+
+VAR F: TEXT;
+    Call: STRING;
+    WPM, Code: INTEGER;
+    Line: STRING;
+
+    BEGIN
+    NumberSpotSpeeds := 0;
+    IF NOT FileExists ('SPOTWPM.TXT') THEN Exit;
+    {$I-}
+    Assign (F, 'SPOTWPM.TXT');
+    Reset (F);
+    IF IOResult <> 0 THEN Exit;
+    WHILE NOT Eof (F) DO
+        BEGIN
+        ReadLn (F, Line);
+        IF Pos (' ', Line) > 1 THEN
+            BEGIN
+            Call := Copy (Line, 1, Pos (' ', Line) - 1);
+            Val (Copy (Line, Pos (' ', Line) + 1, 5), WPM, Code);
+            IF Code = 0 THEN RememberSpotSpeed (Call, WPM);
+            END;
+        END;
+    Close (F);
+    {$I+}
+    END;
+
+
+
 PROCEDURE SaveBandMap;
 
 { Saves the band map data to BandMapFileName }
@@ -4906,6 +5334,8 @@ VAR BandMapEntryRecord: BandMapEntryPointer;
 
     Assign  (FileWrite, BandMapFileName);
     ReWrite (FileWrite, 1);
+
+    SaveSpotSpeeds;   { Dec 2026 }
 
     BlockWrite (FileWrite, BandMapFileVersion, SizeOf (BandMapFileVersion), xResult);
     BlockWrite (FileWrite, BandMapDecayValue, SizeOf (BandMapDecayValue), xResult); {KK1L: 6.70 Keeps map and program in synch}
@@ -4950,6 +5380,8 @@ VAR PreviousBandMapEntryRecord, BandMapEntryRecord: BandMapEntryPointer;
         FOR Mode := CW TO Phone DO
             IF BandMapFirstEntryList [Band, Mode] <> nil THEN
                 Exit;                                          { You didn't listen! }
+
+    LoadSpotSpeeds;   { Dec 2026 }
 
     IF NOT FileExists (BandMapFileName) THEN Exit;
 
@@ -5120,6 +5552,29 @@ VAR BandMapEntryRecord: BandMapEntryPointer;
 
 
 
+PROCEDURE WriteBandMapMultMarker;
+
+{ Dec 2026 (George K5TR): the mult marker used to be a small 'm' in the
+  entry's own (aging) color - hard to spot.  Now a white M on red, which
+  stands out on any band map background and doesn't fade. }
+
+VAR SavedAttr: BYTE;
+
+    BEGIN
+    SavedAttr := TextAttr;
+    TextBackground (Red);
+
+    IF (SavedAttr AND Blink) <> 0 THEN    { entry under the radio blinks - so does the M }
+        TextColor (White + Blink)
+    ELSE
+        TextColor (White);
+
+    Write ('M');
+    TextAttr := SavedAttr;
+    END;
+
+
+
 PROCEDURE DisplayBandMap;
 
 VAR StartBand, StopBand: BandType;
@@ -5132,6 +5587,7 @@ VAR StartBand, StopBand: BandType;
     WindowCall, BandMapCall: CallString;
     FreqString: Str20;
     DoBlink: INTEGER;
+    ShowCursorDupe: BOOLEAN;   { N6TR Dec 2026: dupe under the radio shown even with dupes off }
     Band: BandType;
     Mode: ModeType;
     TempString: Str20;
@@ -5338,9 +5794,13 @@ VAR StartBand, StopBand: BandType;
 
                        { Determine if this entry should be blinking (for non-CQ entries) }
 
+                       ShowCursorDupe := False;
+
                        IF (Abs (Frequency - BandMapCursorFrequency) <= BandMapGuardBand) AND
                           (Copy (BandMapCall, 1, 3) <> 'CQ/') THEN
                               BEGIN
+                              DoBlink := 0;
+
                               IF CallWindowShowAllSpots THEN {KK1L: 6.65}
                                  BEGIN
                                  DoBlink := Blink;
@@ -5367,6 +5827,14 @@ VAR StartBand, StopBand: BandType;
                                  FoundCursor := TRUE;
                                  IF NOT InEditBandMap THEN
                                    BandMapCursorData := BandMapEntryRecord; {KK1L: 6.65 allows EditBM entry at cursor}
+                                 END
+                              ELSE IF NOT InEditBandMap THEN
+                                 BEGIN
+                                 { N6TR Dec 2026: a dupe under the radio with dupes not displayed.
+                                   Show it blinking so the op knows who is there, but do NOT make
+                                   it the blinking call - it stays out of the call window. }
+                                 DoBlink := Blink;
+                                 ShowCursorDupe := True;
                                  END;
                               END
                           ELSE
@@ -5378,6 +5846,8 @@ VAR StartBand, StopBand: BandType;
                            IF MinutesLeft > (BandMapDecayTime * 0.83) THEN TextColor (Yellow + DoBlink) ELSE
                                IF MinutesLeft > (BandMapDecayTime * 0.5) THEN TextColor (LightBlue + DoBlink) ELSE
                                    TextColor (Blue + DoBlink);
+
+                       IF ShowCursorDupe THEN TextColor (Red + DoBlink);   { N6TR Dec 2026 }
 
                        Str (Frequency, FreqString);
                        Delete (FreqString, Length (FreqString) - 1, 2);
@@ -5394,7 +5864,7 @@ VAR StartBand, StopBand: BandType;
                              BEGIN
                              {KK1L: 6.64 check dupe display status before adding *}
                              {KK1L: 6.65 Moved Inc to inside because now all entries are processed}
-                             IF ((StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                             IF ((StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                                  BEGIN
                                  Write (FreqString, ' *', BandMapCall);
                                  Inc (NumberEntriesDisplayed);
@@ -5402,7 +5872,7 @@ VAR StartBand, StopBand: BandType;
                              ELSE
                                  IF (StatusByte AND $80) <> 0 THEN
                                      BEGIN
-                                     Write (FreqString, ' m', BandMapCall);
+                                     BEGIN Write (FreqString, ' '); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
                                      END
                                  ELSE IF (StatusByte AND $40 = 0) THEN  {KK1L: 6.65 Added IF}
@@ -5415,7 +5885,7 @@ VAR StartBand, StopBand: BandType;
                              BEGIN
                              {KK1L: 6.64 check dupe display status before adding x*}
                              {KK1L: 6.65 Moved Inc to inside because now all entries are processed}
-                             IF ((StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                             IF ((StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                                  BEGIN
                                  Write (FreqString, 'x*', BandMapCall);
                                  Inc (NumberEntriesDisplayed);
@@ -5423,7 +5893,7 @@ VAR StartBand, StopBand: BandType;
                              ELSE
                                  IF (StatusByte AND $80) <> 0 THEN
                                      BEGIN
-                                     Write (FreqString, 'xm', BandMapCall);
+                                     BEGIN Write (FreqString, 'x'); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
                                      END
                                  ELSE IF (StatusByte AND $40 = 0) THEN  {KK1L: 6.65 Added IF}
@@ -5451,7 +5921,7 @@ VAR StartBand, StopBand: BandType;
 
                    {KK1L: 6.65 Added the conditional Inc since I now allow all entries (displayed or}
                    {           otherwise) to enter the loop. This was for CallWindowShowAllSpots}
-                   IF ((BandMapEntryRecord^.StatusByte AND $40) <> 0) AND BandMapDupeDisplay THEN
+                   IF ((BandMapEntryRecord^.StatusByte AND $40) <> 0) AND (BandMapDupeDisplay OR ShowCursorDupe) THEN
                      Inc (CurrentCursor)
                    ELSE IF ((BandMapEntryRecord^.StatusByte AND $40) = 0) THEN
                      Inc (CurrentCursor);
@@ -5610,7 +6080,7 @@ VAR FreqString: Str10;
                     Write (FreqString, ' *', BandMapCall)
                 ELSE
                     IF (StatusByte AND $80) <> 0 THEN
-                        Write (FreqString, ' m', BandMapCall)
+                        BEGIN Write (FreqString, ' '); WriteBandMapMultMarker; Write (BandMapCall); END
                     ELSE
                         Write (FreqString, '  ', BandMapCall);
                 END
@@ -5620,7 +6090,7 @@ VAR FreqString: Str10;
                     Write (FreqString, 'x*', BandMapCall)
                 ELSE
                     IF (StatusByte AND $80) <> 0 THEN
-                        Write (FreqString, 'xm', BandMapCall)
+                        BEGIN Write (FreqString, 'x'); WriteBandMapMultMarker; Write (BandMapCall); END
                     ELSE
                         Write (FreqString, 'x ', BandMapCall);
 
@@ -5877,6 +6347,47 @@ VAR EntryNumber : INTEGER;
 
 
 
+PROCEDURE BandMapClockTick;
+
+{ Dec 2026: keep the clock running while we sit in the band map (sticky
+  band map mode).  Only the time displays - the rest of
+  UpdateTimeAndRateDisplays (band map decay, radio polling) can delete the
+  entry under the band map cursor, so it waits until we leave. }
+
+VAR Hours, Minutes, Seconds, Sec100: WORD;
+    I: INTEGER;
+    T1, T2, T3: String [5];
+    FullTime, ShortTime: Str20;
+
+    BEGIN
+    GetTime (Hours, Minutes, Seconds, Sec100);
+
+    I := Hours + HourOffset;
+    IF I > 23 THEN I := I - 24;
+    IF I < 0  THEN I := I + 24;
+
+    Str (I, T1);  Str (Minutes, T2);  Str (Seconds, T3);
+    IF Length (T1) < 2 THEN T1 := '0' + T1;
+    IF Length (T2) < 2 THEN T2 := '0' + T2;
+    IF Length (T3) < 2 THEN T3 := '0' + T3;
+
+    FullTime  := T1 + ':' + T2 + ':' + T3;
+    ShortTime := T1 + ':' + T2;
+
+    IF FullTime = LastFullTimeString THEN Exit;
+    LastFullTimeString := FullTime;
+
+    SaveAndSetActiveWindow (TotalWindow);
+    Write (' ' + FullTime);
+    RestorePreviousWindow;
+
+    SaveSetAndClearActiveWindow (ClockWindow);
+    Write (ShortTime);
+    RestorePreviousWindow;
+    END;
+
+
+
 PROCEDURE EditBandMap (UseThisRadio: RadioType);
 
 { BandMapCursorData gets left with data from active entry.  Frequency will
@@ -5888,9 +6399,103 @@ PROCEDURE EditBandMap (UseThisRadio: RadioType);
 VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER;
     Button1, Button2: BOOLEAN;
     BandMapEntryRecord: BandMapEntryPointer;
+    LastTunedFreq: LONGINT;
+    Key: CHAR;
+    PollCounter: INTEGER;
+
+    PROCEDURE PollSpots;
+
+    { Dec 2026: sticky mode - read packet spots while we wait for a key so the
+      band map fills in as spots arrive (instead of all at once when we leave).
+      A re-spot deletes and re-adds an entry, so find the cursor station again
+      by call; don't retune the radio. }
+
+    VAR CursorCall: Str20;
+        CursorFreq, Diff, BestDiff: LONGINT;
+        Before: LONGINT;
+        Entry, Best: BandMapEntryPointer;
+
+        BEGIN
+        Inc (PollCounter);
+        IF PollCounter < 700 THEN Exit;   { roughly once a second }
+        PollCounter := 0;
+
+        IF (NOT StickyBandMap) OR (BandMapPacketHook = nil) THEN Exit;
+        IF BandMapCursorData = nil THEN Exit;
+
+        CursorCall := BandMapExpandedString (BandMapCursorData^.Call);
+        CursorFreq := BandMapCursorData^.Frequency;
+        Before := BandMapAddCount;
+
+        BandMapPacketHook;
+
+        IF BandMapAddCount = Before THEN Exit;   { nothing new }
+
+        Best := nil;
+        BestDiff := MaxLongInt;
+        Entry := BandMapFirstEntryList [BandMapBand, BandMapMode];
+
+        WHILE Entry <> nil DO
+            BEGIN
+            IF BandMapExpandedString (Entry^.Call) = CursorCall THEN
+                BEGIN
+                Best := Entry;
+                Break;
+                END;
+            Diff := Abs (Entry^.Frequency - CursorFreq);
+            IF ((Entry^.StatusByte AND $40) = 0) AND (Diff < BestDiff) THEN
+                BEGIN
+                BestDiff := Diff;
+                Best := Entry;
+                END;
+            Entry := Entry^.NextEntry;
+            END;
+
+        IF Best = nil THEN Best := BandMapFirstEntryList [BandMapBand, BandMapMode];
+        IF Best = nil THEN Exit;
+
+        BandMapCursorData := Best;
+        DisplayBandMap;                         { InEditBandMap is True here }
+        BandMapCursorData := Best;
+        CalculateNumberVisibleBandMapEntries (NumberBandMapEntries, CursorEntryNumber, False);
+        ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, False);
+        LastTunedFreq := BandMapCursorData^.Frequency;   { don't retune for a re-spot }
+        END;
+
+
+
+    PROCEDURE TuneToCursor;
+
+    { Dec 2026: in sticky band map mode, the radio follows the highlighted
+      entry so you can listen to each spot just by moving the cursor. }
+
+        BEGIN
+        IF NOT StickyBandMap THEN Exit;
+        IF BandMapCursorData = Nil THEN Exit;
+        IF BandMapCursorData^.Frequency <= 0 THEN Exit;
+        IF BandMapCursorData^.Frequency = LastTunedFreq THEN Exit;
+
+        LastTunedFreq := BandMapCursorData^.Frequency;
+        LogKeyNote ('tune ' + BandMapExpandedString (BandMapCursorData^.Call) + ' start');
+
+        IF UseThisRadio = NoRadio THEN
+            BEGIN
+            IF (BandMapBand = BandMemory [InactiveRadio]) AND
+               (BandMapBand <> BandMemory [ActiveRadio]) THEN
+                SetUpBandMapEntry (BandMapCursorData, InactiveRadio)
+            ELSE
+                SetUpBandMapEntry (BandMapCursorData, ActiveRadio);
+            END
+        ELSE
+            SetUpBandMapEntry (BandMapCursorData, UseThisRadio);
+
+        LogKeyNote ('tune done');
+        END;
 
     BEGIN
     IF NOT BandMapEnable THEN Exit;
+    LastTunedFreq := 0;
+    PollCounter := 0;
 
     {KK1L: 6.64 This is how I keep the bandmap from whigging out while trying to navigate with the}
     {      cursor. If freq=0 then the radio tracking logic is ignored in DisplayBandMap. I}
@@ -5901,6 +6506,21 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     {BandMapCursorFrequency := 0;       }
 
     CheckMouse (Xpos, YPos, Button1, Button2);   { Clear counters }
+
+    { Dec 2026: in sticky mode we come back here right after a QSO.  The
+      station just worked is now a dupe (hidden), so redraw the band map
+      before placing the cursor - otherwise the cursor lands on a stale
+      screen.  DisplayBandMap can move the cursor data to the radio, so
+      keep the entry SetBandMapCursorAfter picked. }
+
+    IF StickyBandMap THEN
+        BEGIN
+        BandMapEntryRecord := BandMapCursorData;
+        InEditBandMap := True;     { no "dupe under the radio" row - the cursor math doesn't count it }
+        DisplayBandMap;
+        InEditBandMap := False;
+        BandMapCursorData := BandMapEntryRecord;
+        END;
 
     {KK1L: 6.65 Changed "start at top" to False. True was moving cursor to entry zero!}
     {           This allows us to enter the BM for edit at the current cursor position.}
@@ -5913,7 +6533,10 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     EscapeFromEditBandMap := False;
 
     {KK1L: 6.71 Changed menu string to include hotkeys}
-    QuickDisplay ('Arrows=move RET=Select DEL=Delete M=modes D=dupes B=bands ESC=quit');
+    IF StickyBandMap THEN
+        QuickDisplay ('Arrows=move SPACE=next new F1=call RET=select A-Z=new call Alt-D/B/M')
+    ELSE
+        QuickDisplay ('Arrows=move RET=Select DEL=Delete M=modes D=dupes B=bands ESC=quit');
 
     { Now - highlight the entry where the cursor is and process keystrokes }
 
@@ -5923,6 +6546,7 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 
     REPEAT
         ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, False);  { BandMapCursorData will have data }
+        TuneToCursor;
 
 {        BandMapStatusString := '';                                                             }
 {        IF BandMapAllBands THEN BandMapStatusString := BandMapStatusString + 'ALL bands '      }
@@ -5933,12 +6557,52 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 {        ELSE BandMapStatusString := BandMapStatusString + 'NO dupes ';                         }
 {        QuickDisplay2(BandMapStatusString);                                                    }
 
-        REPEAT millisleep UNTIL NewKeyPressed OR
+        LogKeyNote ('band map waiting for key');
+
+        REPEAT
+            millisleep;
+            BandMapClockTick;
+            PollSpots;
+        UNTIL NewKeyPressed OR
                      (MouseEnable AND CheckMouse (XPos, YPos, Button1, Button2));
 
         IF NewKeyPressed THEN
             BEGIN
-            CASE NewReadKey OF
+            Key := NewReadKey;
+
+            { Dec 2026: sticky mode - a letter, digit or / means a different station
+              is on this frequency.  Leave the band map (sticky mode stays on) and
+              start the call in the S&P call window with this character. }
+
+            IF StickyBandMap AND (UpCase (Key) IN ['A'..'Z', '0'..'9', '/']) THEN
+                BEGIN
+                BandMapTypedChar := UpCase (Key);
+                MarkBandMapVisited (BandMapCursorData);   { the spot here was wrong }
+                IF BandMapCursorData <> Nil THEN StickyBandMapFreq := BandMapCursorData^.Frequency;
+                ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, True);
+                RemoveWindow (QuickCommandWindow);
+                InEditBandMap := False;
+                EscapeFromEditBandMap := True;
+                NeedToSynchBandMap := True;
+                DisplayBandMap;
+                Exit;
+                END;
+
+            { Dec 2026: Space in sticky mode - jump to the next "new" spot (freshest
+              not yet visited, same rule as after a QSO).  The one we are leaving
+              counts as visited. }
+
+            IF StickyBandMap AND (Key = ' ') AND (BandMapCursorData <> Nil) THEN
+                BEGIN
+                ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, True);
+                MarkBandMapVisited (BandMapCursorData);
+                SetBandMapCursorAfter (BandMapCursorData^.Frequency);
+                CalculateNumberVisibleBandMapEntries (NumberBandMapEntries, CursorEntryNumber, False);
+                ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, False);
+                Continue;
+                END;
+
+            CASE Key OF
 
                 EscapeKey:
                     BEGIN
@@ -5950,6 +6614,7 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
                     InEditBandMap := False;
                     EscapeFromEditBandMap := True; {KK1L: 6.65 Replaces BandMapCursorDate := nil above}
                     NeedToSynchBandMap := True; {KK1L: 6.69}
+                    EndStickyBandMap;           { Dec 2026: ESC in the band map ends sticky mode }
                     DisplayBandMap; {KK1L: 6.69 synchs the map to the radio}
                     Exit;
                     END;
@@ -5958,8 +6623,14 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
                     BEGIN
                     IF BandMapCursorData = Nil then exit;
 
-                    { We can be told which radio to use }
+                    StickyBandMapFreq := BandMapCursorData^.Frequency;
+                    IF StickyBandMap THEN MarkBandMapVisited (BandMapCursorData);
 
+                    { We can be told which radio to use.  Dec 2026: in sticky mode the
+                      radio is already on this entry (it follows the cursor) - don't
+                      retune, or a VFO tweak to zero-beat him would be lost. }
+
+                    IF NOT (StickyBandMap AND (LastTunedFreq = BandMapCursorData^.Frequency)) THEN
                     IF UseThisRadio = NoRadio THEN
                         BEGIN
                         IF (BandMapBand = BandMemory[InactiveRadio]) and
@@ -6017,6 +6688,89 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
                     ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, True);
 
                     CASE NewReadKey OF
+                        AltD:   { Dec 2026: Alt versions of the D B M G toggles (plain letters start a call in sticky mode) }
+                            BEGIN
+                            BandMapDupeDisplay := NOT BandMapDupeDisplay;
+                            CursorEntryNumber := 0;
+                            GetRecordForBandMapCursor (BandMapEntryRecord, CursorEntryNumber);
+                            DisplayBandMap;
+                            END;
+
+                        AltB:
+                            BEGIN
+                            BandMapAllBands := NOT BandMapAllBands;
+                            CursorEntryNumber := 0;
+                            GetRecordForBandMapCursor (BandMapEntryRecord, CursorEntryNumber);
+                            DisplayBandMap;
+                            END;
+
+                        AltM:
+                            BEGIN
+                            BandMapAllModes := NOT BandMapAllModes;
+                            CursorEntryNumber := 0;
+                            GetRecordForBandMapCursor (BandMapEntryRecord, CursorEntryNumber);
+                            DisplayBandMap;
+                            END;
+
+                        AltG:
+                            BEGIN
+                            BandMapMultsOnly := NOT BandMapMultsOnly;
+                            CursorEntryNumber := 0;
+                            GetRecordForBandMapCursor (BandMapEntryRecord, CursorEntryNumber);
+                            DisplayBandMap;
+                            END;
+
+                        AltX:   { Dec 2026: Alt-X in the band map - leave it and ask to exit TR }
+                            BEGIN
+                            BandMapAltXPending := True;
+                            RemoveWindow (QuickCommandWindow);
+                            InEditBandMap := False;
+                            EscapeFromEditBandMap := True;
+                            NeedToSynchBandMap := True;
+                            EndStickyBandMap;
+                            DisplayBandMap;
+                            Exit;
+                            END;
+
+                        F9:   { Dec 2026: sticky mode - send the S&P F9 memory (?) without leaving }
+                            IF StickyBandMap AND (BandMapF9Hook <> nil) THEN BandMapF9Hook;
+
+                        F1:   { Dec 2026: sticky mode - pick this station and call him }
+                            IF StickyBandMap AND (BandMapCursorData <> Nil) THEN
+                                BEGIN
+                                StickyBandMapFreq := BandMapCursorData^.Frequency;
+                                BandMapCallPending := True;
+                                MarkBandMapVisited (BandMapCursorData);
+
+                                IF LastTunedFreq <> BandMapCursorData^.Frequency THEN   { already there - keep any VFO tweak }
+                                IF UseThisRadio = NoRadio THEN
+                                    BEGIN
+                                    IF (BandMapBand = BandMemory [InactiveRadio]) AND
+                                       (BandMapBand <> BandMemory [ActiveRadio]) THEN
+                                        SetUpBandMapEntry (BandMapCursorData, InactiveRadio)
+                                    ELSE
+                                        SetUpBandMapEntry (BandMapCursorData, ActiveRadio);
+                                    END
+                                ELSE
+                                    SetUpBandMapEntry (BandMapCursorData, UseThisRadio);
+
+                                RemoveWindow (QuickCommandWindow);
+                                InEditBandMap := False;
+                                Exit;
+                                END;
+
+                        ControlEnd:   { Dec 2026: Control-End in the band map ends sticky mode }
+                            IF StickyBandMap THEN
+                                BEGIN
+                                RemoveWindow (QuickCommandWindow);
+                                InEditBandMap := False;
+                                EscapeFromEditBandMap := True;
+                                NeedToSynchBandMap := True;
+                                EndStickyBandMap;
+                                DisplayBandMap;
+                                Exit;
+                                END;
+
                         DeleteKey:
                             IF BandMapCursorData <> Nil then
                             BEGIN

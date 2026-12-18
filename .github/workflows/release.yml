@@ -13,6 +13,8 @@ jobs:
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v3
+        with:
+           fetch-depth: 0
       - name: Generate the artifacts
         run : |
            pwd
@@ -29,6 +31,7 @@ jobs:
            make all
            RELEASE=`awk -F\' '/ Version/ {print $2}' src/versions.inc\
               |awk '{print $2}'`
+           test "v${RELEASE}" = "${GITHUB_REF_NAME}"
            echo "G_RELEASE=${RELEASE}" >> $GITHUB_ENV
            rm -rf tmp
            mkdir -p tmp

@@ -103,7 +103,7 @@ TYPE
     end;
 
     SendStatusType = (NothingBeingSent, DitBeingSent, DahBeingSent);
-    RotatorType = (NoRotator, DCU1Rotator, OrionRotator, YaesuRotator); {KK1L: 6.71 Added YaesuRotator}
+    RotatorType = (NoRotator, DCU1Rotator, OrionRotator, RT21Rotator, YaesuRotator); {KK1L: 6.71 Added YaesuRotator}
 
     ShiftKeyType = (Shift, AltShift, None);
 
@@ -255,6 +255,7 @@ VAR ActiveDVKPort:     parallelportx;
 
     RelayControlPort:         keyerportx;
     RotatorSendCharBuffer:    CharacterBuffer;
+    RotatorReceiveCharBuffer: CharacterBuffer;
 
     RTTYReceiveCharBuffer: CharacterBuffer;
     RTTYSendCharBuffer:    CharacterBuffer;
@@ -1136,6 +1137,37 @@ PROCEDURE BumpVFODown;
     END;
 
 
+VAR FreqLogLast1, FreqLogLast2: LONGINT;
+
+PROCEDURE LogRadioFrequency (Radio: RadioType; Freq: LONGINT);
+
+{ N6TR 2026-12: append "HH:MM:SS R1 1823410" to FREQLOG.TXT whenever a radio's
+  frequency changes, so contest audio clips can be cut from when the radio moved. }
+
+VAR FileWrite: TEXT;
+    RadioName: STRING;
+
+    BEGIN
+    IF Radio = RadioOne THEN
+        BEGIN
+        IF Freq = FreqLogLast1 THEN Exit;
+        FreqLogLast1 := Freq;
+        RadioName := 'R1';
+        END
+    ELSE
+        BEGIN
+        IF Freq = FreqLogLast2 THEN Exit;
+        FreqLogLast2 := Freq;
+        RadioName := 'R2';
+        END;
+
+    OpenFileForAppend (FileWrite, 'FREQLOG.TXT');
+    WriteLn (FileWrite, GetFullTimeString, ' ', RadioName, ' ', Freq);
+    Close (FileWrite);
+    END;
+
+
+
 FUNCTION GetRadioParameters (Radio: RadioType;
                              RadioInfoString: STRING;
                              Var Freq: LONGINT;
@@ -1181,6 +1213,7 @@ FUNCTION GetRadioParameters (Radio: RadioType;
         Freq := Freq + Radio2FrequencyAdder;
         END;
 
+    LogRadioFrequency (Radio, Freq);
     GetRadioParameters := True;
     END;
 
@@ -1316,8 +1349,16 @@ VAR TempChar:   CHAR;
 
     IF caughtup THEN
         IF DoingRotator THEN
+            BEGIN
             IF RotatorSendCharBuffer.GetNextByte (TempByte) THEN
                 SendChar (ActiveRotatorPort, Chr (TempByte));
+
+            WHILE ActiveRotatorPort.CharReady DO
+                BEGIN
+                TempChar := ActiveRotatorPort.ReadChar;
+                RotatorReceiveCharBuffer.AddEntry (Ord (TempChar));
+                END;
+            END;
 
     { Now we check the RTTY port }
 
@@ -1522,6 +1563,7 @@ PROCEDURE TimerInit;
     IF ActiveRotatorPort <> nil THEN
         BEGIN
         DoingRotator := True;
+        RotatorReceiveCharBuffer.InitializeBuffer;
         RotatorSendCharBuffer.InitializeBuffer;
         END;
 

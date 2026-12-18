@@ -83,8 +83,14 @@ SRC=\
    rigctld.pas\
    datetimec.pas
 
-trlog: $(SRC) hidapi.h hid.o dupe.o dt.o findports.o scoreposter.o
+trlog: versions.inc $(SRC) hidapi.h hid.o dupe.o dt.o findports.o scoreposter.o
 	 $(PC) -O2 -B -Mobjfpc -g -gl -otrlog tr
+
+# The version comes from git: see mkversion.sh.
+versions.inc: FORCE
+	@sh mkversion.sh >/dev/null
+
+FORCE:
 
 ccode: hidapi.h hid.o dupe.o dt.o findports.o scoreposter.o curlroutines.o
 

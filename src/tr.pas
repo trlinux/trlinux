@@ -21,9 +21,11 @@
 
 // To make a new version:
 //
-// 1. Update the src/versions.inc file
-// 2. Update the Makefile in the upper directory with the vesrion #
-// 3. Update the release notes.
+// 1. Update the release notes.
+// 2. Tag the commit (for example v0.63) and create the GitHub release.
+//
+// The version number comes from the git tag.  make writes it into
+// src/versions.inc (see src/mkversion.sh).  Nobody edits it by hand.
 
 PROGRAM ContestLoggingProgram;
 {$linklib curl}

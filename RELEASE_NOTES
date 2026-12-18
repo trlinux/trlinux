@@ -16,6 +16,160 @@ You should have received a copy of the GNU General
     Public License along with TR log for linux.  If not, see
 <http://www.gnu.org/licenses/>.
 
+tr2b_branch - Nov-2026 (not yet released)
+
+ - CONTEST = CROATIAN updated to the current 9A DX Contest (Croatian DX
+   Contest) rules: 3rd full weekend of December, 1400Z Sat - 1359Z Sun, CW
+   and SSB, everybody works everybody.  Exchange RST + ITU zone (9A stations
+   send RST + county license plate abbreviation - new file 9ADX.DOM).  Mults:
+   ITU zones, 9A counties and DXCC/WAE countries, each per band and mode.
+   QSO points as before plus the night bonus (+2 for QSOs 2300-0459Z).  POST
+   now writes a Cabrillo file for it (CONTEST: 9A-DX).
+
+ - Band map mult flags (red M, hunt mode's mults-first, new mult beeps) now
+   include domestic mults - NAQP/state QSO party states and provinces, SS
+   sections, etc.  TR uses the station's QTH from a QSO already in the log
+   (exchange memory) or from TRMASTER.DTA; if neither knows his QTH he can't
+   be flagged.  TRMASTER answers are remembered per call so the refresh after
+   each QSO stays fast.
+
+ - 2BSIQ band map hunt mode.  Alt-End on a radio's keyboard turns it on/off
+   for that radio (each radio has its own; both can hunt on different bands).
+   TR tunes the radio to the next new band map station on its band (new
+   mults first, then freshest spots first, stations not already tried, no
+   dupes or /B beacons), puts his
+   call in the call window in S&P and sets your CW speed to his spot speed.
+   A station with no spot speed (one you put in yourself) gets your base
+   speed - your speed when hunt mode started, or whatever you last set by
+   hand - and turning hunt mode off puts the base speed back.
+     F1        call him - then the QSO goes as usual; after it is logged and
+               the exchange has finished sending, TR goes to the next station
+     ESC       skip him and go to the next one (ESC still stops CW first, and
+               erases an exchange or a call you typed yourself first)
+     NEXT...BANDMAP F-keys  same as ESC while hunting
+   When everyone on the band has been tried, it starts over with the
+   stations you skipped.  When there is no one left to work (all dupes or an
+   empty band map), an Elecraft radio's AF gain is turned down to zero and
+   TR waits; when a new spot comes in it tunes there
+   and puts the AF gain back.  Typing a call or tuning the VFO yourself while
+   waiting also brings the audio back (or just turn the AF knob).  Alt-End,
+   calling CQ on that radio, or Alt-X also restore it.  The band map does not
+   need to be displayed and the other radio is not held up.
+ - 2BSIQ NEXT...BANDMAP F-keys now tune the radio when the search wraps around
+   to the bottom of the band (they used to put the call up without tuning).
+ - Band map mode (classic) uses a base speed the same way: a station with no
+   spot speed gets your speed from the first pick (or what you last set by
+   hand), and leaving band map mode puts it back.  Spot speeds outside
+   10-60 WPM are ignored (the code had allowed 5-99).
+ - Band map mode's "already visited" list is kept per band, and drops the
+   oldest station when full instead of no longer remembering new ones.
+
+ - Classic UI CPU use: the main loop asked the SO2R Mini for the footswitch
+   state on every pass and spun on a non-blocking read while the reply crossed
+   USB (~165,000 read() calls a second, ~29% of a core).  All the SO2R Mini
+   query waits now nap 100 us between looks and give up after ~250 ms, and the
+   main loop sleeps ~1 ms per pass.  Measured: 5,400 reads/s, 8% of a core.
+
+ - Classic UI: Alt-letter keys work with Caps Lock on (xterm sends ESC + upper
+   case).  Alt-O is the exception - ESC O starts the function key sequences.
+
+ - Band map: a multiplier is now marked with a white M on a red block (it was
+   a small m in the entry's aging color).  It blinks with the entry when the
+   radio is on that frequency.
+
+ - 2BSIQ: F-key memories with NEXTBANDMAP, NEXTDISPLAYEDBANDMAP, NEXTMULTBANDMAP
+   or NEXTMULTDISPLAYEDBANDMAP work: they go to the next band map station for
+   that keyboard's radio and put him in its call window in S&P (like a
+   Control-End pick), without the transmit lockout.
+
+ - 2BSIQ: an F-key memory that is only an SO2R= headphone command (e.g.
+   CONTROL F3 = <03>SO2R=RX1<04>) or TOGGLEHEADPHONESWITCHING runs right away -
+   no transmit lockout, no waiting for the other radio, no TX switch, and it
+   doesn't stop CW.
+
+ - ESCAPE now stops a K3/K4 voice keyer message started with an SRS radio
+   command (e.g. CQ SSB MEMORY F1 = SRS=SW17;) - classic UI and 2BSIQ (each
+   radio's ESCAPE stops that radio).  TR sends the radio RX;.  For 2 seconds
+   after the SRS command TR assumes you are transmitting, then it goes by the
+   radio's TX status.  The first ESCAPE only stops the message; ESCAPE also
+   stops the message when it ends auto-CQ.  Not while the 2BSIQ footswitch is
+   pressed.
+
+ - AUTO DISPLAY DUPE QSO now works in 2BSIQ: a dupe check that finds a dupe
+   shows the previous QSO(s) with him in the editable log window.  If he is
+   one of the last few QSOs (not yet in the .DAT file) the editable log is left
+   up - it shows him.
+
+ - Band map mode (classic UI) for working through the band map with minimal
+   keystrokes.  Turn it on with Control-End (it stays on until Control-End or
+   ESC inside the band map, or you go back to CQ mode).  In the band map:
+     Arrows   move (Up is up the screen) and the radio follows the cursor
+     SPACE    jump to the next "new" spot: freshest color first (white, yellow,
+              light blue, blue), stations not already visited, /B beacons skipped
+     F1       call him (S&P) - cursor goes to the exchange window
+     RETURN   pick him (call window, S&P)
+     A-Z 0-9  a different station is there - start typing his call (S&P)
+     F9       send the S&P F9 message (usually ?) and stay in the band map
+     Alt-D/B/M/G  the old D/B/M/G toggles (letters now start a call)
+     Alt-X    exit the program
+   After a QSO is logged, or one ESC gives up on a station, TR goes back to the
+   band map on the next new spot - but only after the exchange has finished
+   sending.  Typing a call and space bar dupe checking a dupe also moves on.
+   F1/RETURN don't retune if you are already there (keeps a VFO tweak).
+   The clock keeps running and packet spots keep coming in while you are in
+   the band map.
+
+ - Skimmer/RBN spots carry the CW speed ("... 23 WPM CQ").  TR remembers the
+   latest speed for each call (saved in SPOTWPM.TXT) and when you pick a
+   station from the band map (F1 or RETURN) your CW speed is set to his.
+   Speeds under 10 or over 60 WPM are ignored.
+
+ - Type CLEARBANDMAP in the call window and press RETURN to clear the whole
+   band map.
+
+ - Band map dupe status is refreshed after the log is read in at startup.
+
+ - 2BSIQ: Control-End on a radio moves the band map focus to that radio first.
+
+ - Key logging: if a file named KEYLOG.TXT exists in the log directory, every
+   key TR reads is appended to it with a UTC timestamp (debugging aid).
+
+ - Added PACKET IGNORE COUNTRIES = K, VE ...  Packet (cluster/skimmer) spots for
+   the listed CTY country IDs are dropped before they reach the band map or the
+   packet spot list.  Stations you put on the band map yourself are not affected.
+   Handy for a W doing CQ WW assisted: PACKET IGNORE COUNTRIES = K hides the zero
+   point lower-48 USA spots.  Remember PACKET SPOTS defaults to MULT - set
+   PACKET SPOTS = ALL to see non-mults too.
+
+ - 2BSIQ S&P: if you have a call in the call window (typed, called with F1 - even
+   with the cursor in the exchange window - or put up from the band map) and you
+   tune more than twice BAND MAP GUARD BAND away (400 Hz by default), the call and
+   exchange windows are cleared and you are back in the call window, ready for
+   the next station - or the band map puts up the one you just tuned onto.
+
+ - 2BSIQ S&P: F1 now shows the station information (name, mult/QSO status, beam
+   heading, user info) like the space bar already did.
+
+ - 2BSIQ: station information is shown as soon as the band map puts a call into
+   the call window.
+
+ - SO2R Mini (Arduino keyer): CWStillBeingSent waited for the reply with
+   REPEAT UNTIL CharReady - a non-blocking read spin that made about a million
+   read() calls a second and kept a CPU core busy in 2BSIQ (it is asked every
+   pass for both radios).  It now naps 100 us between looks and gives up after
+   about 250 ms (returns CW finished) so a lost reply can't hang TR.  trlog in
+   2BSIQ went from ~87% to ~9% of a core on N6TR's i7-8650U laptop.
+
+ - Added BIG QSO NUMBERS (config and ControlJ).  When enabled, TR writes the QSO
+   number each 2BSIQ radio is about to send to BIGQSO1.TXT / BIGQSO2.TXT in the
+   log directory and starts the big-qso-numbers helper (not in this repository)
+   that shows them in two large windows.
+
+ - STOP TRANSMISSION PULSE LENGTH can now also be set from the ControlJ menu.
+   The default is now 10 (40 ms).  It used to be 0, which sent no stop pulse at
+   all, so the 2BSIQ SSB footswitch mode didn't stop the other radio's message
+   unless you set it.
+
 0.62 - Released 10-Mar-2026
 
  - Added SELF SPOT ENABLE (ControlJ).  When TRUE, the program will send self spots every
