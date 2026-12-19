@@ -675,6 +675,7 @@ VAR
     BandMapVisited:       ARRAY [1..300] OF Str20;   { sticky mode: stations already jumped to }
     BandMapVisitedMin:    ARRAY [1..300] OF INTEGER; { Dec 2026: minute of the day it was visited }
     BandMapHuntOrder:     BOOLEAN;   { Dec 2026: classic Alt-End hunt - band map mode picks like 2BSIQ hunt }
+    BandMapHuntPicked:    BOOLEAN;   { Dec 2026: hunt just picked a station - the band map takes it (RET) }
     SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
     SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
     NumberSpotSpeeds:     INTEGER;
@@ -2843,6 +2844,7 @@ PROCEDURE EndStickyBandMap;
     BandMapCallPending := False;
     NumberBandMapVisited := 0;
     BandMapHuntOrder := False;      { Dec 2026 }
+    BandMapHuntPicked := False;
     RestoreBandMapBaseSpeed;        { Dec 2026 }
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
@@ -3006,6 +3008,7 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
         IF Entry <> nil THEN
             BEGIN
             BandMapCursorData := Entry;       { NextNewBandMapEntry marked it visited }
+            BandMapHuntPicked := True;        { EditBandMap puts him up in S&P }
             Exit;
             END;
         END;
@@ -6468,6 +6471,7 @@ PROCEDURE EditBandMap (UseThisRadio: RadioType);
   NoRadio for previous functionality. }
 
 VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER;
+    HuntTake: BOOLEAN;   { Dec 2026 }
     Button1, Button2: BOOLEAN;
     BandMapEntryRecord: BandMapEntryPointer;
     LastTunedFreq: LONGINT;
@@ -6631,18 +6635,30 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 {        ELSE BandMapStatusString := BandMapStatusString + 'NO dupes ';                         }
 {        QuickDisplay2(BandMapStatusString);                                                    }
 
-        LogKeyNote ('band map waiting for key');
+        { Dec 2026 (Tree, 9A DX): classic hunt mode - when hunt picked a station,
+          take it right away (as if RETURN was pressed): his call goes up in S&P,
+          like 2BSIQ hunt mode. }
 
-        REPEAT
-            millisleep;
-            BandMapClockTick;
-            PollSpots;
-        UNTIL NewKeyPressed OR
-                     (MouseEnable AND CheckMouse (XPos, YPos, Button1, Button2));
+        HuntTake := StickyBandMap AND BandMapHuntOrder AND BandMapHuntPicked AND (BandMapCursorData <> Nil);
+        BandMapHuntPicked := False;
 
-        IF NewKeyPressed THEN
+        IF NOT HuntTake THEN
             BEGIN
-            Key := NewReadKey;
+            LogKeyNote ('band map waiting for key');
+
+            REPEAT
+                millisleep;
+                BandMapClockTick;
+                PollSpots;
+            UNTIL NewKeyPressed OR
+                         (MouseEnable AND CheckMouse (XPos, YPos, Button1, Button2));
+            END
+        ELSE
+            LogKeyNote ('hunt: ' + BandMapExpandedString (BandMapCursorData^.Call));
+
+        IF NewKeyPressed OR HuntTake THEN
+            BEGIN
+            IF HuntTake THEN Key := CarriageReturn ELSE Key := NewReadKey;
 
             { Dec 2026: sticky mode - a letter, digit or / means a different station
               is on this frequency.  Leave the band map (sticky mode stays on) and

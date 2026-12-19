@@ -20,8 +20,10 @@ tr2b_branch - Nov-2026 (not yet released)
 
  - Classic UI: Alt-End starts hunt mode - Control-End band map mode with the
    2BSIQ hunt pick order (fresh mults, fresh spots, then old ones; starts
-   over when everyone on the band has been tried).  SPACE skips to the next,
-   F1 calls, RETURN picks.  Alt-End (or Control-End) again ends it.  Alt-End
+   over when everyone on the band has been tried).  Each pick goes straight
+   up in S&P (his call in the call window, radio on his frequency), like
+   2BSIQ.  ESC gives up on him and goes to the next; SPACE in the band map
+   skips to the next.  Alt-End (or Control-End) again ends it.  Alt-End
    inside plain band map mode switches it to hunt order.  Not yet: muting the
    audio when there is nobody left to work (2BSIQ does that).
 

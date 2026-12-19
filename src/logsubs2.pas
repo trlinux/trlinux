@@ -3699,6 +3699,8 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                           BEGIN
                           IF StickyBandMap THEN EndStickyBandMap;  { plain band map mode -> hunt }
                           BandMapHuntOrder := True;
+                          BandMapBand := ActiveBand;    { pick on the band/mode we are on }
+                          BandMapMode := ActiveMode;
                           ForgetBandMapVisitedOnBand (BandMapBand);
                           SetBandMapCursorAfter (0);
                           LogKeyNote ('hunt mode on');
