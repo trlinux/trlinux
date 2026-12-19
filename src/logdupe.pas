@@ -3047,6 +3047,19 @@ VAR QString, TString, TempString: Str40;
 
     WITH RData DO
         BEGIN
+        { Dec 2026 (Tree, 9A DX): DX stations send a zone, 9A stations a county.
+          For DX the QTH string is just the country ID (KL, PY...), which used
+          to get added to the zone - "01 KL" - and the exchange would not log. }
+
+        IF ActiveQSOPointMethod = CroatianQSOPointMethod THEN
+            BEGIN
+            IF Zone <> '' THEN
+                GetInitialExchangeStringFromContestExchange := Zone
+            ELSE
+                GetInitialExchangeStringFromContestExchange := QTHString;   { 9A county }
+            Exit;
+            END;
+
         IF ActiveExchange = CWTExchange THEN
             BEGIN
             IF NumberReceived > 0 THEN
