@@ -745,6 +745,16 @@ VAR Address: INTEGER;
         IF AllCallList [Address] = Call THEN
             BEGIN
             GetInitialExchangeFromExchangeMemory := ExchangeMemoryList [Address];
+
+            { Dec 2026 (Tree, 9A DX): entries saved in the .RST before the fix
+              can be "02 VE" (zone + country ID) - keep just the zone. }
+
+            IF (ActiveQSOPointMethod = CroatianQSOPointMethod) AND
+               (Pos (' ', ExchangeMemoryList [Address]) > 0) AND
+               StringIsAllNumbers (Copy (ExchangeMemoryList [Address], 1,
+                                         Pos (' ', ExchangeMemoryList [Address]) - 1)) THEN
+                GetInitialExchangeFromExchangeMemory :=
+                    Copy (ExchangeMemoryList [Address], 1, Pos (' ', ExchangeMemoryList [Address]) - 1);
             Exit;
             END;
     END;
