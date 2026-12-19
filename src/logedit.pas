@@ -3379,6 +3379,20 @@ VAR CustomString, Exchange, Command, TempString: STRING;
 
         ZoneInitialExchange:
             BEGIN
+            { Dec 2026: in the 9A DX Contest, 9A stations send a county, not a
+              zone - so don't put up Croatia's ITU zone (28) for them.  A county
+              from an earlier QSO still comes from the log, before we get here. }
+
+            IF ActiveQSOPointMethod = CroatianQSOPointMethod THEN
+                BEGIN
+                LocateCall (Call, TempQTH, True);
+                IF UpperCase (CountryTable.GetCountryID (TempQTH.Country)) = '9A' THEN
+                    BEGIN
+                    GetInitialExchangeFromTRMASTER := '';
+                    Exit;
+                    END;
+                END;
+
             IF CD.GetEntry (Call, Data) THEN
                 BEGIN
                 IF ActiveZoneMult = ITUZones THEN
