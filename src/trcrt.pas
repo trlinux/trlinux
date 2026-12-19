@@ -1069,6 +1069,7 @@ Begin
             'S' : pushext(107);
             'B' : pushext(160);
             'A' : pushext(152);
+            'F' : pushext(159);     { Dec 2026: Alt-End (hunt mode) }
             end;
           end;
 
