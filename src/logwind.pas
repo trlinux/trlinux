@@ -673,6 +673,7 @@ VAR
     BandMapPacketHook:    PROCEDURE; { Dec 2026: reads packet spots while we sit in the band map }
     BandMapAddCount:      LONGINT;   { Dec 2026: bumped every time a band map entry is added }
     BandMapVisited:       ARRAY [1..300] OF Str20;   { sticky mode: stations already jumped to }
+    BandMapVisitedMin:    ARRAY [1..300] OF INTEGER; { Dec 2026: minute of the day it was visited }
     SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
     SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
     NumberSpotSpeeds:     INTEGER;
@@ -2863,6 +2864,19 @@ VAR EntryBand: BandType;
 
 
 
+FUNCTION BandMapMinuteOfDay: INTEGER;
+
+{ Dec 2026: minute of the day (0..1439), for the visited list }
+
+VAR H, M, S, S100: WORD;
+
+    BEGIN
+    GetTime (H, M, S, S100);
+    BandMapMinuteOfDay := H * 60 + M;
+    END;
+
+
+
 PROCEDURE MarkBandMapVisited (Entry: BandMapEntryPointer);
 
 { Dec 2026: sticky mode remembers stations it has already sent you to (or
@@ -2876,14 +2890,23 @@ VAR Key: Str20;
     IF Entry = Nil THEN Exit;
     Key := BandMapVisitedKey (Entry);
     FOR I := 1 TO NumberBandMapVisited DO
-        IF BandMapVisited [I] = Key THEN Exit;
+        IF BandMapVisited [I] = Key THEN
+            BEGIN
+            BandMapVisitedMin [I] := BandMapMinuteOfDay;   { visited again: restart its clock }
+            Exit;
+            END;
     IF NumberBandMapVisited >= 300 THEN
         BEGIN
-        FOR I := 1 TO 299 DO BandMapVisited [I] := BandMapVisited [I + 1];
+        FOR I := 1 TO 299 DO
+            BEGIN
+            BandMapVisited [I] := BandMapVisited [I + 1];
+            BandMapVisitedMin [I] := BandMapVisitedMin [I + 1];
+            END;
         NumberBandMapVisited := 299;
         END;
     Inc (NumberBandMapVisited);
     BandMapVisited [NumberBandMapVisited] := Key;
+    BandMapVisitedMin [NumberBandMapVisited] := BandMapMinuteOfDay;
     END;
 
 
@@ -2891,7 +2914,7 @@ VAR Key: Str20;
 FUNCTION BandMapWasVisited (Entry: BandMapEntryPointer): BOOLEAN;
 
 VAR Key: Str20;
-    I: INTEGER;
+    I, SinceVisit, SpotAge: INTEGER;
 
     BEGIN
     BandMapWasVisited := False;
@@ -2899,7 +2922,13 @@ VAR Key: Str20;
     FOR I := 1 TO NumberBandMapVisited DO
         IF BandMapVisited [I] = Key THEN
             BEGIN
-            BandMapWasVisited := True;
+            { Dec 2026 (Tree, 9A DX): a station spotted again after we visited it is
+              new again - it was probably busy or gone when we looked.  The spot's age
+              is BandMapDecayTime minus its minutes left; if that is less than the
+              minutes since the visit, the spot came in after the visit. }
+            SinceVisit := (BandMapMinuteOfDay - BandMapVisitedMin [I] + 1440) MOD 1440;
+            SpotAge := BandMapDecayTime - (Entry^.StatusByte AND $3F);
+            BandMapWasVisited := NOT (SpotAge < SinceVisit);
             Exit;
             END;
     END;
@@ -3027,7 +3056,7 @@ FUNCTION NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFre
   mult on each band), then everyone else - freshest first within each. }
 
 VAR Entry: BandMapEntryPointer;
-    Best: ARRAY [0..7] OF BandMapEntryPointer;       { 0-3 mults, 4-7 the rest }
+    Best: ARRAY [0..7] OF BandMapEntryPointer;       { see the tiers below }
     BestWrap: ARRAY [0..7] OF BandMapEntryPointer;
     Tier: INTEGER;
     EntryCall: Str20;
@@ -3052,8 +3081,20 @@ VAR Entry: BandMapEntryPointer;
            (Copy (EntryCall, Length (EntryCall) - 1, 2) <> '/B') AND
            (NOT BandMapWasVisited (Entry)) THEN
                BEGIN
-               Tier := BandMapFreshness (Entry);
-               IF (Entry^.StatusByte AND $80) = 0 THEN Tier := Tier + 4;   { not a mult }
+               { Dec 2026 (Tree, 9A DX): fresh spots before old ones, mults first
+                 within each.  0-1 fresh (white, yellow) mults, 2-3 fresh others,
+                 4-5 old (light blue, blue) mults, 6-7 old others.  It used to be
+                 all mults first, so stale blue mults beat new white spots. }
+               Tier := BandMapFreshness (Entry);                           { 0..3 }
+               IF Tier <= 1 THEN
+                   BEGIN
+                   IF (Entry^.StatusByte AND $80) = 0 THEN Tier := Tier + 2;
+                   END
+               ELSE
+                   BEGIN
+                   Tier := Tier + 2;                                       { 4..5 }
+                   IF (Entry^.StatusByte AND $80) = 0 THEN Tier := Tier + 2;
+                   END;
                IF BestWrap [Tier] = nil THEN BestWrap [Tier] := Entry;
                IF (Best [Tier] = nil) AND (Entry^.Frequency > AfterFreq) THEN Best [Tier] := Entry;
                END;

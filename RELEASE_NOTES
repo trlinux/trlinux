@@ -18,6 +18,12 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - 2BSIQ hunt mode (Alt-End): fresh spots come before old ones.  White and
+   yellow mults first, then other white and yellow spots, then light blue and
+   blue (mults first).  Before, any mult - even a stale blue one - was picked
+   ahead of a new white spot.  Hunt mode and Control-End band map mode: a
+   station you already tried becomes new again once it is spotted again.
+
  - 2BSIQ: the band map (Control-End) no longer draws the classic clock in
    the middle of a radio's call window line.
 
