@@ -18,6 +18,9 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - 2BSIQ: the band map (Control-End) no longer draws the classic clock in
+   the middle of a radio's call window line.
+
  - 9A DX Contest: TR no longer puts Croatia's ITU zone (28) in the exchange
    window for 9A stations - they send a county.  A county from an earlier
    QSO with him is still filled in from the log.

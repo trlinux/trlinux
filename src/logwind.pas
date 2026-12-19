@@ -862,6 +862,9 @@ VAR
     TBSIQ_R2_TransmitIndicatorWindowLX, TBSIQ_R2_TransmitIndicatorWindowLY, TBSIQ_R2_TransmitIndicatorWindowRX, TBSIQ_R2_TransmitIndicatorWindowRY: INTEGER;
     TBSIQ_R2_UserInfoWindowLX, TBSIQ_R2_UserInfoWindowLY, TBSIQ_R2_UserInfoWindowRX, TBSIQ_R2_UserInfoWindowRY: INTEGER;
 
+    TBSIQRunning: BOOLEAN = False;  { Dec 2026: TRUE once the 2BSIQ screen is up -
+                                      the classic windows (clock etc.) sit on top of it }
+
     TBSIQDualMode: BOOLEAN;  { Set to TRUE when dealing with the special case of
                                attempting to use TBSIQ with one rig on CW and the
                                other on phone. }
@@ -6381,9 +6384,15 @@ VAR Hours, Minutes, Seconds, Sec100: WORD;
     Write (' ' + FullTime);
     RestorePreviousWindow;
 
-    SaveSetAndClearActiveWindow (ClockWindow);
-    Write (ShortTime);
-    RestorePreviousWindow;
+    { The classic clock window is in the middle of radio one's line on the
+      2BSIQ screen - 2BSIQ shows the time in the total window only. }
+
+    IF NOT TBSIQRunning THEN
+        BEGIN
+        SaveSetAndClearActiveWindow (ClockWindow);
+        Write (ShortTime);
+        RestorePreviousWindow;
+        END;
     END;
 
 
