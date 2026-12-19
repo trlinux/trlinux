@@ -674,6 +674,7 @@ VAR
     BandMapAddCount:      LONGINT;   { Dec 2026: bumped every time a band map entry is added }
     BandMapVisited:       ARRAY [1..300] OF Str20;   { sticky mode: stations already jumped to }
     BandMapVisitedMin:    ARRAY [1..300] OF INTEGER; { Dec 2026: minute of the day it was visited }
+    BandMapHuntOrder:     BOOLEAN;   { Dec 2026: classic Alt-End hunt - band map mode picks like 2BSIQ hunt }
     SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
     SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
     NumberSpotSpeeds:     INTEGER;
@@ -2841,6 +2842,7 @@ PROCEDURE EndStickyBandMap;
     StickyBandMapPending := False;
     BandMapCallPending := False;
     NumberBandMapVisited := 0;
+    BandMapHuntOrder := False;      { Dec 2026 }
     RestoreBandMapBaseSpeed;        { Dec 2026 }
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
@@ -2989,6 +2991,25 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
     BeaconCall: Str20;
 
     BEGIN
+    { Dec 2026 (Tree, 9A DX): classic hunt mode (Alt-End) picks the way 2BSIQ
+      hunt mode does - fresh mults first, then fresh spots, then old ones - and
+      when everyone on the band has been tried it starts over. }
+
+    IF BandMapHuntOrder THEN
+        BEGIN
+        Entry := NextNewBandMapEntry (BandMapBand, BandMapMode, AfterFreq);
+        IF Entry = nil THEN
+            BEGIN
+            ForgetBandMapVisitedOnBand (BandMapBand);
+            Entry := NextNewBandMapEntry (BandMapBand, BandMapMode, AfterFreq);
+            END;
+        IF Entry <> nil THEN
+            BEGIN
+            BandMapCursorData := Entry;       { NextNewBandMapEntry marked it visited }
+            Exit;
+            END;
+        END;
+
     FOR Tier := 0 TO 3 DO
         BEGIN
         Best [Tier] := nil;
@@ -6583,6 +6604,9 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     EscapeFromEditBandMap := False;
 
     {KK1L: 6.71 Changed menu string to include hotkeys}
+    IF StickyBandMap AND BandMapHuntOrder THEN
+        QuickDisplay ('HUNT: SPACE=next F1=call RET=select  Alt-End/Ctrl-End=off')
+    ELSE
     IF StickyBandMap THEN
         QuickDisplay ('Arrows=move SPACE=next new F1=call RET=select A-Z=new call Alt-D/B/M')
     ELSE
@@ -6806,6 +6830,29 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 
                                 RemoveWindow (QuickCommandWindow);
                                 InEditBandMap := False;
+                                Exit;
+                                END;
+
+                        AltEnd:       { Dec 2026: Alt-End in band map mode - hunt order on, or off (ends it) }
+                            IF StickyBandMap AND NOT BandMapHuntOrder THEN
+                                BEGIN
+                                BandMapHuntOrder := True;
+                                ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, True);
+                                ForgetBandMapVisitedOnBand (BandMapBand);
+                                SetBandMapCursorAfter (0);
+                                CalculateNumberVisibleBandMapEntries (NumberBandMapEntries, CursorEntryNumber, False);
+                                ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, False);
+                                QuickDisplay ('HUNT: SPACE=next F1=call RET=select  Alt-End/Ctrl-End=off');
+                                END
+                            ELSE
+                            IF StickyBandMap THEN
+                                BEGIN
+                                RemoveWindow (QuickCommandWindow);
+                                InEditBandMap := False;
+                                EscapeFromEditBandMap := True;
+                                NeedToSynchBandMap := True;
+                                EndStickyBandMap;
+                                DisplayBandMap;
                                 Exit;
                                 END;
 

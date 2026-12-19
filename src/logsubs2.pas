@@ -3686,6 +3686,26 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
               ELSE
                   ExtendedKeyChar := NewReadKey;
 
+              { Dec 2026 (Tree, 9A DX): Alt-End = classic hunt mode.  It is Control-End
+                band map mode with the 2BSIQ hunt pick order (fresh mults first, start
+                over when everyone has been tried).  Alt-End again ends it. }
+
+              IF ExtendedKeyChar = AltEnd THEN
+                  BEGIN
+                  IF StickyBandMap AND BandMapHuntOrder THEN
+                      ExtendedKeyChar := ControlEnd               { ends band map mode }
+                  ELSE
+                      IF BandMapEnable THEN
+                          BEGIN
+                          IF StickyBandMap THEN EndStickyBandMap;  { plain band map mode -> hunt }
+                          BandMapHuntOrder := True;
+                          ForgetBandMapVisitedOnBand (BandMapBand);
+                          SetBandMapCursorAfter (0);
+                          LogKeyNote ('hunt mode on');
+                          ExtendedKeyChar := ControlEnd;
+                          END;
+                  END;
+
               CASE ExtendedKeyChar OF
 
                    AltEqual:

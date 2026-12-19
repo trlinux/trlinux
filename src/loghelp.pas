@@ -4183,6 +4183,7 @@ VAR ControlKey, AltKey, ShiftKey: BOOLEAN;
             KeyStatus.ExtendedKey := True;
             KeyStatus.KeyChar := EndKey;
             IF ControlKey THEN KeyStatus.KeyChar := ControlEnd;
+            IF AltKey THEN KeyStatus.KeyChar := AltEnd;     { Dec 2026: classic hunt mode }
             END;
 
        108: BEGIN                               { Down Arrow }
