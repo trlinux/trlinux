@@ -2981,7 +2981,7 @@ FUNCTION OnNCDXFBeaconFrequency (Freq: LONGINT): BOOLEAN;
 
 { Dec 2026 (Tree, 9A DX): the skimmer spots the NCDXF/IARU beacons (KH6RS,
   4U1UN, W6WX...) on 14100, 18110, 21150, 24930 and 28200 kHz.  Hunt mode
-  should never go there.  Within 1 kHz counts. }
+  should never go there.  Within 100 Hz counts (Tree). }
 
 CONST Beacons: ARRAY [1..5] OF LONGINT = (14100000, 18110000, 21150000, 24930000, 28200000);
 
@@ -2990,7 +2990,7 @@ VAR I: INTEGER;
     BEGIN
     OnNCDXFBeaconFrequency := False;
     FOR I := 1 TO 5 DO
-        IF Abs (Freq - Beacons [I]) <= 1000 THEN
+        IF Abs (Freq - Beacons [I]) <= 100 THEN
             BEGIN
             OnNCDXFBeaconFrequency := True;
             Exit;
