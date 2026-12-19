@@ -3090,6 +3090,13 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
                           IF WindowString = '' THEN
                               BEGIN
+                              { Dec 2026: band map / hunt mode - ESC in an empty S&P call
+                                window (you cleared what you typed) goes to the next station }
+
+                              IF StickyBandMap AND (ActiveWindow = CallWindow) AND
+                                 (OpMode = SearchAndPounceOpMode) THEN
+                                     StickyBandMapPending := True;
+
                               InactiveRigCallingCQ := False;
                               Exit;
                               END;
@@ -3101,9 +3108,14 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
                           { Dec 2026: giving up on a station in sticky band map mode }
 
+                          { Dec 2026 (Tree, 9A DX): but if you typed a call yourself, the
+                            first ESC only clears it (you may want to type the right one);
+                            ESC again in the empty window moves on. }
+
                           IF StickyBandMap AND (ActiveWindow = CallWindow) AND
-                             (OpMode = SearchAndPounceOpMode) THEN
+                             (OpMode = SearchAndPounceOpMode) AND BandMapEntryInCallWindow THEN
                                  StickyBandMapPending := True;
+                          BandMapEntryInCallWindow := False;
 
                           WindowString := '';
                           ClrScr;
@@ -4105,6 +4117,11 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           ClrScr;
                                           Write (WindowString);
 
+                                          { Dec 2026 (Tree, 9A DX): in band map / hunt mode the first
+                                            letter you type replaces the pick (someone else is there) }
+
+                                          IF StickyBandMap THEN BandMapEntryInCallWindow := True;
+
                                           IF BandMapCallPending THEN   { Dec 2026: F1 in the band map - call him }
                                               BEGIN
                                               BandMapCallPending := False;
@@ -4143,6 +4160,7 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                               BEGIN
                                               WindowString := BandMapCall;
                                               Write (WindowString);
+                                              IF StickyBandMap THEN BandMapEntryInCallWindow := True;   { Dec 2026 }
                                               KeyChar := TabKey;
                                               END;
                                           Exit;
