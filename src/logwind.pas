@@ -2977,6 +2977,28 @@ VAR MinutesLeft: INTEGER;
 
 
 
+FUNCTION OnNCDXFBeaconFrequency (Freq: LONGINT): BOOLEAN;
+
+{ Dec 2026 (Tree, 9A DX): the skimmer spots the NCDXF/IARU beacons (KH6RS,
+  4U1UN, W6WX...) on 14100, 18110, 21150, 24930 and 28200 kHz.  Hunt mode
+  should never go there.  Within 1 kHz counts. }
+
+CONST Beacons: ARRAY [1..5] OF LONGINT = (14100000, 18110000, 21150000, 24930000, 28200000);
+
+VAR I: INTEGER;
+
+    BEGIN
+    OnNCDXFBeaconFrequency := False;
+    FOR I := 1 TO 5 DO
+        IF Abs (Freq - Beacons [I]) <= 1000 THEN
+            BEGIN
+            OnNCDXFBeaconFrequency := True;
+            Exit;
+            END;
+    END;
+
+
+
 PROCEDURE SetBandMapCursorAfter (AfterFreq: LONGINT);
 
 { Sticky Control-End mode: after a QSO (or giving up on one) pick the next
@@ -3029,7 +3051,8 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
         BeaconCall := BandMapExpandedString (Entry^.Call);
 
         IF ((Entry^.StatusByte AND $40) = 0) AND        { not a dupe }
-           (Copy (BeaconCall, Length (BeaconCall) - 1, 2) <> '/B') THEN   { and not a beacon }
+           (Copy (BeaconCall, Length (BeaconCall) - 1, 2) <> '/B') AND    { and not a beacon }
+           (NOT OnNCDXFBeaconFrequency (Entry^.Frequency)) THEN           { Dec 2026 }
             BEGIN
             LastNonDupe := Entry;
             IF (NextNonDupe = nil) AND (Entry^.Frequency > AfterFreq) THEN NextNonDupe := Entry;
@@ -3103,6 +3126,7 @@ VAR Entry: BandMapEntryPointer;
         IF ((Entry^.StatusByte AND $40) = 0) AND
            (Copy (EntryCall, 1, 3) <> 'CQ/') AND
            (Copy (EntryCall, Length (EntryCall) - 1, 2) <> '/B') AND
+           (NOT OnNCDXFBeaconFrequency (Entry^.Frequency)) AND
            (NOT BandMapWasVisited (Entry)) THEN
                BEGIN
                { Dec 2026 (Tree, 9A DX): fresh spots before old ones, mults first
