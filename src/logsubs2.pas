@@ -4187,7 +4187,7 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           Exit;
                                           END
                                       ELSE
-                                          IF StickyBandMap AND ((BandMapBand = BandMemory [ActiveRadio]) OR BandMapHuntOrder) THEN
+                                          IF StickyBandMap AND (BandMapBand = BandMemory [ActiveRadio]) THEN
                                               BEGIN
                                               { Dec 2026: CQ mode with the exchange window open (Down
                                                 arrow in the call window does that).  In band map mode
