@@ -4599,7 +4599,11 @@ PROCEDURE ProcessExchangeFunctionKey (ExtendedKey: CHAR);
                 CheckTwoRadioState (F1Pressed)
             ELSE
                 BEGIN
-                IF KeyRecentlyPressed (F1, 150) THEN  { 1.5 seconds }
+                { Dec 2026 (Tree, 9A DX): a second F1 within 1.5 seconds only means
+                  "stop" if the call is still going out.  If it has finished, he
+                  wants it sent again. }
+
+                IF KeyRecentlyPressed (F1, 150) AND ((ActiveMode <> CW) OR CWStillBeingSent) THEN  { 1.5 seconds }
                     BEGIN
                     IF ActiveMode = CW THEN
                         FlushCWBufferAndClearPTT;
