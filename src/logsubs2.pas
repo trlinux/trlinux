@@ -4033,8 +4033,16 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                       IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) AND
                          (BandMapInjectedExtKey = Chr (0)) THEN
                           BEGIN       { Dec 2026: Control-End again ends sticky mode }
-                          EndStickyBandMap;
-                          QuickDisplay ('Band map mode off');
+                          IF BandMapHuntOrder THEN     { Dec 2026: EndStickyBandMap clears it }
+                              BEGIN
+                              EndStickyBandMap;
+                              QuickDisplay ('Hunt mode off');
+                              END
+                          ELSE
+                              BEGIN
+                              EndStickyBandMap;
+                              QuickDisplay ('Band map mode off');
+                              END;
                           END
                       ELSE
                       IF BandMapEnable THEN

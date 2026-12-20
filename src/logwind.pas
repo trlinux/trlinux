@@ -2833,7 +2833,10 @@ PROCEDURE ShowStickyBandMapMessage;
     SaveSetAndClearActiveWindow (QuickCommand2Window);
     TextColor (Yellow);
     TextBackground (Black);
-    Write ('BAND MAP MODE  F1=call  RET=select  Ctrl-End or ESC in band map=exit');
+    IF BandMapHuntOrder THEN     { Dec 2026 (Tree): say HUNT when hunting }
+        Write ('HUNT MODE  ESC=next  F1=call  arrows=move  Alt-End=hunt off')
+    ELSE
+        Write ('BAND MAP MODE  F1=call  RET=select  Ctrl-End or ESC in band map=exit');
     RestorePreviousWindow;
     END;
 
