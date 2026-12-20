@@ -3694,6 +3694,38 @@ VAR BandMapEntryRecord, PreviousBandMapEntryRecord: BandMapEntryPointer;
     END;
 
 
+PROCEDURE AgeBandMapTimesNoDelete;
+
+{ Dec 2026 (Tree, 9A DX): band map aging while we sit in EditBandMap in
+  sticky/hunt mode.  Before this nothing aged there, so after 43 minutes
+  waiting for a key every spot still looked fresh.  Same as
+  DecrementBandMapTimes but nothing is deleted - an entry stops at one
+  minute left and the normal decay removes it after we leave the band map
+  (deleting here could pull the entry out from under the cursor). }
+
+VAR Entry: BandMapEntryPointer;
+    MinutesLeft: BYTE;
+    Band: BandType;
+    Mode: ModeType;
+
+    BEGIN
+    FOR Band := Band160 TO Band2 DO
+        FOR Mode := CW TO Phone DO
+            BEGIN
+            Entry := BandMapFirstEntryList [Band, Mode];
+
+            WHILE Entry <> nil DO
+                BEGIN
+                MinutesLeft := Entry^.StatusByte AND $3F;
+                IF MinutesLeft > 1 THEN
+                    Entry^.StatusByte := (Entry^.StatusByte AND $C0) OR (MinutesLeft - 1);
+                Entry := Entry^.NextEntry;
+                END;
+            END;
+    END;
+
+
+
 PROCEDURE ResetBandMapTimes;
 
 {KK1L: 6.70 Sets all times to BandmapDecayTime. Called when BandMapDecayTime is changed.}
@@ -6524,6 +6556,8 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     LastTunedFreq: LONGINT;
     Key: CHAR;
     PollCounter: INTEGER;
+    LastAgeMinute: WORD;     { Dec 2026: band map aging in the wait loop }
+    AgeMinuteCount: INTEGER;
 
     PROCEDURE PollSpots;
 
@@ -6533,6 +6567,8 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
       by call; don't retune the radio. }
 
     VAR CursorCall: Str20;
+        Aged: BOOLEAN;
+        AgeHour, AgeMin, AgeSec, AgeSec100: WORD;
         CursorFreq, Diff, BestDiff: LONGINT;
         Before: LONGINT;
         Entry, Best: BandMapEntryPointer;
@@ -6545,13 +6581,32 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
         IF (NOT StickyBandMap) OR (BandMapPacketHook = nil) THEN Exit;
         IF BandMapCursorData = nil THEN Exit;
 
+        { Dec 2026: age the band map once a minute while we wait (no deletes) }
+
+        Aged := False;
+        GetTime (AgeHour, AgeMin, AgeSec, AgeSec100);
+        IF AgeMin <> LastAgeMinute THEN
+            BEGIN
+            IF LastAgeMinute <> 255 THEN
+                BEGIN
+                Inc (AgeMinuteCount);
+                IF AgeMinuteCount >= BandMapDecayMultiplier THEN
+                    BEGIN
+                    AgeMinuteCount := 0;
+                    AgeBandMapTimesNoDelete;
+                    Aged := True;
+                    END;
+                END;
+            LastAgeMinute := AgeMin;
+            END;
+
         CursorCall := BandMapExpandedString (BandMapCursorData^.Call);
         CursorFreq := BandMapCursorData^.Frequency;
         Before := BandMapAddCount;
 
         BandMapPacketHook;
 
-        IF BandMapAddCount = Before THEN Exit;   { nothing new }
+        IF (BandMapAddCount = Before) AND NOT Aged THEN Exit;   { nothing new }
 
         Best := nil;
         BestDiff := MaxLongInt;
@@ -6618,6 +6673,8 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     IF NOT BandMapEnable THEN Exit;
     LastTunedFreq := 0;
     PollCounter := 0;
+    LastAgeMinute := 255;
+    AgeMinuteCount := 0;
 
     {KK1L: 6.64 This is how I keep the bandmap from whigging out while trying to navigate with the}
     {      cursor. If freq=0 then the radio tracking logic is ignored in DisplayBandMap. I}
