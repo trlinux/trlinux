@@ -978,6 +978,8 @@ VAR MultString: Str20;
                 Delete (SpeedString, 1, Pos (' ', SpeedString));
             Val (SpeedString, SpotWPM, SpeedCode);
             IF SpeedCode = 0 THEN RememberSpotSpeed (Call, SpotWPM);
+            IF (SpeedCode = 0) AND (SpotWPM >= 45) THEN           { Dec 2026: watch for bad speeds }
+                LogKeyNote ('fast spot: ' + Call + ' ' + SpeedString + ' WPM');
             END;
 
         { PACKET IGNORE COUNTRIES - drop spots of these countries (e.g. K so a W

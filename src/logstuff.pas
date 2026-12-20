@@ -5032,6 +5032,7 @@ PROCEDURE SetSpeedFromBandMapPick;
   band map mode puts the base speed back. }
 
 VAR WPM: INTEGER;
+    S1, S2, S3: Str20;
 
     BEGIN
     IF BandMapCursorData = nil THEN Exit;
@@ -5044,6 +5045,14 @@ VAR WPM: INTEGER;
             BandMapBaseSpeed := CodeSpeed;     { first pick, or you changed it }
         IF WPM = 0 THEN WPM := BandMapBaseSpeed;
         END;
+
+    { Dec 2026 (Tree, 9A DX): AC0W was answered far too fast - log what we set }
+
+    Str (SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call)), S1);
+    Str (WPM, S2);
+    Str (CodeSpeed, S3);
+    LogKeyNote ('speed for ' + BandMapExpandedString (BandMapCursorData^.Call) + ': spot ' +
+                S1 + ' -> ' + S2 + ' WPM (was ' + S3 + ')');
 
     IF WPM = 0 THEN Exit;
     SetSpeed (WPM);
