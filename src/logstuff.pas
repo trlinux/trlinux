@@ -5038,6 +5038,7 @@ VAR WPM: INTEGER;
     IF BandMapCursorData = nil THEN Exit;
     IF ActiveMode <> CW THEN Exit;
     WPM := SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call));
+    IF WPM > 40 THEN WPM := 40;     { Dec 2026 (Tree): never faster than 40 from a spot }
 
     IF StickyBandMap THEN
         BEGIN
