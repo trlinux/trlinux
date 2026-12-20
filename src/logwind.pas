@@ -676,6 +676,7 @@ VAR
     BandMapVisitedMin:    ARRAY [1..300] OF INTEGER; { Dec 2026: minute of the day it was visited }
     BandMapHuntOrder:     BOOLEAN;   { Dec 2026: classic Alt-End hunt - band map mode picks like 2BSIQ hunt }
     BandMapHuntPicked:    BOOLEAN;   { Dec 2026: hunt just picked a station - the band map takes it (RET) }
+    BandMapInjectedExtKey: CHAR;     { Dec 2026: arrow key from the call window - EditBandMap acts on it first }
     SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
     SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
     NumberSpotSpeeds:     INTEGER;
@@ -2845,6 +2846,7 @@ PROCEDURE EndStickyBandMap;
     NumberBandMapVisited := 0;
     BandMapHuntOrder := False;      { Dec 2026 }
     BandMapHuntPicked := False;
+    BandMapInjectedExtKey := Chr (0);
     RestoreBandMapBaseSpeed;        { Dec 2026 }
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
@@ -6666,7 +6668,7 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
         HuntTake := StickyBandMap AND BandMapHuntOrder AND BandMapHuntPicked AND (BandMapCursorData <> Nil);
         BandMapHuntPicked := False;
 
-        IF NOT HuntTake THEN
+        IF NOT HuntTake AND (BandMapInjectedExtKey = Chr (0)) THEN
             BEGIN
             LogKeyNote ('band map waiting for key');
 
@@ -6680,9 +6682,15 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
         ELSE
             LogKeyNote ('hunt: ' + BandMapExpandedString (BandMapCursorData^.Call));
 
-        IF NewKeyPressed OR HuntTake THEN
+        IF NewKeyPressed OR HuntTake OR (BandMapInjectedExtKey <> Chr (0)) THEN
             BEGIN
-            IF HuntTake THEN Key := CarriageReturn ELSE Key := NewReadKey;
+            IF HuntTake THEN
+                Key := CarriageReturn
+            ELSE
+                IF BandMapInjectedExtKey <> Chr (0) THEN
+                    Key := NullKey                     { the arrow comes next }
+                ELSE
+                    Key := NewReadKey;
 
             { Dec 2026: sticky mode - a letter, digit or / means a different station
               is on this frequency.  Leave the band map (sticky mode stays on) and
@@ -6801,7 +6809,15 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
                     BEGIN
                     ShowBandMapCursor (CursorEntryNumber, NumberBandMapEntries, True);
 
-                    CASE NewReadKey OF
+                    IF BandMapInjectedExtKey <> Chr (0) THEN
+                        BEGIN
+                        Key := BandMapInjectedExtKey;   { Dec 2026: arrow from the call window }
+                        BandMapInjectedExtKey := Chr (0);
+                        END
+                    ELSE
+                        Key := NewReadKey;
+
+                    CASE Key OF
                         AltD:   { Dec 2026: Alt versions of the D B M G toggles (plain letters start a call in sticky mode) }
                             BEGIN
                             BandMapDupeDisplay := NOT BandMapDupeDisplay;

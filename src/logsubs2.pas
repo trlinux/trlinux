@@ -3702,6 +3702,20 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                 band map mode with the 2BSIQ hunt pick order (fresh mults first, start
                 over when everyone has been tried).  Alt-End again ends it. }
 
+              { Dec 2026 (Tree, 9A DX): band map / hunt mode just put a station up and
+                nothing has been done with it yet - Up/Down move in the band map (to a
+                station on the next frequency) instead of going to the exchange window. }
+
+              IF StickyBandMap AND BandMapEnable AND (ActiveWindow = CallWindow) AND
+                 (OpMode = SearchAndPounceOpMode) AND BandMapEntryInCallWindow AND
+                 ((ExtendedKeyChar = UpArrow) OR (ExtendedKeyChar = DownArrow)) THEN
+                  BEGIN
+                  BandMapInjectedExtKey := ExtendedKeyChar;
+                  BandMapEntryInCallWindow := False;
+                  LogKeyNote ('arrow from the call window - band map');
+                  ExtendedKeyChar := ControlEnd;
+                  END;
+
               IF ExtendedKeyChar = AltEnd THEN
                   BEGIN
                   IF StickyBandMap AND BandMapHuntOrder THEN
@@ -4016,7 +4030,8 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                       END;
 
                   ControlEnd:
-                      IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) THEN
+                      IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) AND
+                         (BandMapInjectedExtKey = Chr (0)) THEN
                           BEGIN       { Dec 2026: Control-End again ends sticky mode }
                           EndStickyBandMap;
                           QuickDisplay ('Band map mode off');
