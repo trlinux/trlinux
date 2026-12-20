@@ -37,6 +37,10 @@ tr2b_branch - Nov-2026 (not yet released)
  - The bottom line of the band map shows HUNT MODE or BAND MAP MODE (in red)
    while you are in one of them - ESC just goes to the next station, so it
    was easy to lose track.  Alt-End or Control-End turns it off.
+ - Band map: worked stations could show as red M multipliers even with dupe
+   display off (seen with 9A stations in the 9A DX Contest).  The after-QSO
+   mult re-check now never marks a dupe as a mult, and the display never
+   draws a dupe as one.
  - Hunt mode (both UIs) and Control-End band map mode skip spots within 100 Hz
    of the NCDXF beacon frequencies (14100, 18110, 21150, 24930, 28200) - the
    skimmer spots KH6RS, 4U1UN, W6WX and friends there.

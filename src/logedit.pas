@@ -3690,7 +3690,11 @@ VAR BandMapEntryRecord: BandMapEntryPointer;
 
                         StatusByte := StatusByte AND $7F;
 
-                        IF MultString <> '' THEN
+                        { Dec 2026 (Tree, 9A DX): a dupe is never a mult - worked 9A
+                          stations came back as mults (county check) and showed with
+                          dupe display off. }
+
+                        IF (MultString <> '') AND ((StatusByte AND $40) = 0) THEN
                             StatusByte := StatusByte OR $80;
 
                         IF OriginalStatus <> StatusByte THEN   { Something changed }

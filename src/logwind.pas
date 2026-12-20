@@ -5985,7 +5985,7 @@ VAR StartBand, StopBand: BandType;
                                  Inc (NumberEntriesDisplayed);
                                  END
                              ELSE
-                                 IF (StatusByte AND $80) <> 0 THEN
+                                 IF ((StatusByte AND $80) <> 0) AND ((StatusByte AND $40) = 0) THEN   { Dec 2026: not dupes }
                                      BEGIN
                                      BEGIN Write (FreqString, ' '); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
@@ -6006,7 +6006,7 @@ VAR StartBand, StopBand: BandType;
                                  Inc (NumberEntriesDisplayed);
                                  END
                              ELSE
-                                 IF (StatusByte AND $80) <> 0 THEN
+                                 IF ((StatusByte AND $80) <> 0) AND ((StatusByte AND $40) = 0) THEN   { Dec 2026: not dupes }
                                      BEGIN
                                      BEGIN Write (FreqString, 'x'); WriteBandMapMultMarker; Write (BandMapCall); END;
                                      Inc (NumberEntriesDisplayed);
