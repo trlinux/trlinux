@@ -4156,7 +4156,13 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           {KeyChar := TabKey;}           {KK1L: 6.73}
 
                                           {KK1L: 6.73 For SO2R keeps CQMode when moving in inactive radio bandmap}
-                                          IF BandMapBand = BandMemory[ActiveRadio] THEN
+                                          { Dec 2026 (Tree, 9A DX): hunt mode always works the active
+                                            radio - go S&P even if BandMemory disagrees with the band map }
+
+                                          IF NOT (BandMapBand = BandMemory[ActiveRadio]) THEN
+                                              LogKeyNote ('band map pick in CQ mode: band map band <> radio band');
+
+                                          IF (BandMapBand = BandMemory[ActiveRadio]) OR (StickyBandMap AND BandMapHuntOrder) THEN
                                               BEGIN
                                               WindowString := BandMapCall;
                                               Write (WindowString);
@@ -4166,7 +4172,7 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           Exit;
                                           END
                                       ELSE
-                                          IF StickyBandMap AND (BandMapBand = BandMemory [ActiveRadio]) THEN
+                                          IF StickyBandMap AND ((BandMapBand = BandMemory [ActiveRadio]) OR BandMapHuntOrder) THEN
                                               BEGIN
                                               { Dec 2026: CQ mode with the exchange window open (Down
                                                 arrow in the call window does that).  In band map mode
