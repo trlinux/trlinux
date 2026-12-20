@@ -2854,6 +2854,7 @@ PROCEDURE EndStickyBandMap;
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
     RemoveWindow (QuickCommand2Window);
+    DisplayBandMap;                 { Dec 2026: clear the HUNT/BANDMAP indicator }
     END;
 
 
@@ -5821,10 +5822,26 @@ VAR StartBand, StopBand: BandType;
         GoToXY (51, NumberBandMapRows+1);
         TextColor (White);
 
-        IF BandMapMultsOnly THEN
-            Write ('MULTS ONLY')
+        { Dec 2026 (Tree, 9A DX): say which mode we are in and how to get out -
+          ESC just goes to the next station, so it is easy to get lost. }
+
+        IF StickyBandMap THEN
+            BEGIN
+            TextColor (Yellow);
+            TextBackground (Red);
+            IF BandMapHuntOrder THEN
+                Write (' HUNT MODE ')
+            ELSE
+                Write (' BAND MAP MODE ');
+            TextBackground (SelectedColors.BandMapWindowBackground);
+            TextColor (White);
+            Write ('     ');                           { clear the longer text }
+            END
         ELSE
-            Write ('          ');
+            IF BandMapMultsOnly THEN
+                Write ('MULTS ONLY          ')
+            ELSE
+                Write ('                    ');
 
         {KK1L: 6.64 Show markers to tell if bandmap spills off either or both sides of display}
         IF FirstDisplayableBandMapCursor > 0 THEN
