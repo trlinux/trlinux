@@ -29,6 +29,9 @@ tr2b_branch - Nov-2026 (not yet released)
    Up/Down arrow on a pick you have not touched yet moves the band map
    cursor (a station on the next frequency) instead of opening the exchange
    window; RETURN takes him, F1 calls him.
+ - Hunt mode (both UIs) only goes to fresh spots (white and yellow).  The old
+   (light blue, blue) ones are skipped - they are usually gone, and their CW
+   speed is stale.  Control-End band map mode still visits everything.
  - Hunt mode (both UIs) and Control-End band map mode skip spots within 100 Hz
    of the NCDXF beacon frequencies (14100, 18110, 21150, 24930, 28200) - the
    skimmer spots KH6RS, 4U1UN, W6WX and friends there.

@@ -3129,6 +3129,7 @@ VAR Entry: BandMapEntryPointer;
            (Copy (EntryCall, 1, 3) <> 'CQ/') AND
            (Copy (EntryCall, Length (EntryCall) - 1, 2) <> '/B') AND
            (NOT OnNCDXFBeaconFrequency (Entry^.Frequency)) AND
+           (BandMapFreshness (Entry) <= 1) AND        { Dec 2026 (Tree): blue (old) spots are useless for hunting }
            (NOT BandMapWasVisited (Entry)) THEN
                BEGIN
                { Dec 2026 (Tree, 9A DX): fresh spots before old ones, mults first
