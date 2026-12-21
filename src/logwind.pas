@@ -1040,6 +1040,7 @@ VAR
   PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);  { Dec 2026 }
   PROCEDURE RefreshBandMapVisitedTime (Call: CallString; Frequency: LONGINT);  { Dec 2026 }
   FUNCTION  BandMapNewMinute: BOOLEAN;  { Dec 2026 }
+  FUNCTION  BandMapCursorStillThere (Call: CallString): BOOLEAN;  { Dec 2026 }
   PROCEDURE QuickDisplayError (Prompt: Str80);
 
   FUNCTION  QuickEditInteger (Prompt: Str80; MaxInputLength: INTEGER): LONGINT;
@@ -2886,6 +2887,38 @@ VAR H, M, S, S100: WORD;
     BEGIN
     GetTime (H, M, S, S100);
     BandMapMinuteOfDay := H * 60 + M;
+    END;
+
+
+
+FUNCTION BandMapCursorStillThere (Call: CallString): BOOLEAN;
+
+{ Dec 2026 (code review): BandMapCursorData can point at a record that was
+  freed since the pick (a re-spot deletes and re-adds, an entry expires).
+  TRUE if it is still in the band map band's list; otherwise point it at
+  this call's entry if there is one.  FALSE if he is gone. }
+
+VAR Entry, Found: BandMapEntryPointer;
+
+    BEGIN
+    BandMapCursorStillThere := False;
+    Found := nil;
+    Entry := BandMapFirstEntryList [BandMapBand, BandMapMode];
+    WHILE Entry <> nil DO
+        BEGIN
+        IF Entry = BandMapCursorData THEN
+            BEGIN
+            BandMapCursorStillThere := True;
+            Exit;
+            END;
+        IF (Found = nil) AND (BandMapExpandedString (Entry^.Call) = Call) THEN Found := Entry;
+        Entry := Entry^.NextEntry;
+        END;
+    IF Found <> nil THEN
+        BEGIN
+        BandMapCursorData := Found;
+        BandMapCursorStillThere := True;
+        END;
     END;
 
 

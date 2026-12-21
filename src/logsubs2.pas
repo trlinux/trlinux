@@ -3719,7 +3719,8 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
               IF StickyBandMap AND BandMapEnable AND (ActiveWindow = CallWindow) AND
                  (OpMode = SearchAndPounceOpMode) AND BandMapEntryInCallWindow AND
-                 ((ExtendedKeyChar = UpArrow) OR (ExtendedKeyChar = DownArrow)) THEN
+                 ((ExtendedKeyChar = UpArrow) OR (ExtendedKeyChar = DownArrow)) AND
+                 BandMapCursorStillThere (WindowString) THEN   { Dec 2026: not a freed entry }
                   BEGIN
                   BandMapInjectedExtKey := ExtendedKeyChar;
                   BandMapEntryInCallWindow := False;
