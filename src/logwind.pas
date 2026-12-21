@@ -3068,6 +3068,14 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
             BandMapHuntPicked := True;        { EditBandMap puts him up in S&P }
             Exit;
             END;
+
+        { Dec 2026 (code review): nobody fresh left (only old spots, dupes or
+          beacons).  Don't fall into the band map mode order below - it would
+          park on a stale blue spot.  Leave the cursor where it is and wait. }
+
+        LogKeyNote ('hunt: no fresh spots left on this band');
+        QuickDisplay ('HUNT: no fresh spots left on this band - waiting for new ones');
+        Exit;
         END;
 
     FOR Tier := 0 TO 3 DO
