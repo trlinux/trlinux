@@ -3093,13 +3093,23 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                               { Dec 2026: band map / hunt mode - ESC in an empty S&P call
                                 window (you cleared what you typed) goes to the next station }
 
+                              { Dec 2026: and stay here - returning ESC would leave S&P,
+                                and back in CQ mode band map mode is ended. }
+
                               IF StickyBandMap AND (ActiveWindow = CallWindow) AND
                                  (OpMode = SearchAndPounceOpMode) THEN
-                                     StickyBandMapPending := True;
-
-                              InactiveRigCallingCQ := False;
-                              Exit;
-                              END;
+                                  BEGIN
+                                  StickyBandMapPending := True;
+                                  InactiveRigCallingCQ := False;
+                                  END
+                              ELSE
+                                  BEGIN
+                                  InactiveRigCallingCQ := False;
+                                  Exit;
+                                  END;
+                              END
+                          ELSE
+                          BEGIN
 
                           IF ActiveWindow = CallWindow THEN
                               EscapeDeletedCallEntry := WindowString
@@ -3121,6 +3131,7 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                           ClrScr;
                           OkayToPutUpBandMapCall := False;
                           NameCallsignPutUp := '';
+                          END;   { of WindowString <> '' }
                           END;
               END;  { of case ESCAPE Key }
 
