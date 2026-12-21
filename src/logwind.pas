@@ -2903,25 +2903,15 @@ FUNCTION BandMapCursorStillThere (Call: CallString): BOOLEAN;
   this call's entry if there is one.  FALSE if he is gone. }
 
 VAR Entry, Found: BandMapEntryPointer;
-    Band: BandType;
-    Mode: ModeType;
 
     BEGIN
     BandMapCursorStillThere := False;
     Found := nil;
 
-    { The list of the band/mode he was picked on (StickyBandMapFreq is set
-      at every pick) - not other bands, which may not even be displayed }
+    { Only the band map band/mode list - the one the band map shows.  If he
+      isn't there the arrow just opens the exchange window as usual. }
 
-    Mode := NoMode;
-    GetBandMapBandModeFromFrequency (StickyBandMapFreq, Band, Mode);
-    IF (Band = NoBand) OR (Mode = NoMode) THEN
-        BEGIN
-        Band := BandMapBand;
-        Mode := BandMapMode;
-        END;
-
-    Entry := BandMapFirstEntryList [Band, Mode];
+    Entry := BandMapFirstEntryList [BandMapBand, BandMapMode];
     WHILE Entry <> nil DO
         BEGIN
         IF BandMapExpandedString (Entry^.Call) = Call THEN
@@ -3194,7 +3184,7 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
             BandMapCursorData := BandMapFirstEntryList [BandMapBand, BandMapMode];
 
         BandMapHuntNoTune := BandMapCursorData <> nil;
-        IF BandMapHuntNoTune THEN BandMapHuntParkedFreq := BandMapCursorData^.Frequency;
+        BandMapHuntParkedFreq := 0;   { TuneToCursor takes wherever the display puts the cursor }
         Exit;
         END;
 
@@ -6802,6 +6792,9 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
         IF BandMapCursorData = Nil THEN Exit;
         IF BandMapHuntNoTune THEN    { Dec 2026: hunt found nobody - stay put until the cursor moves }
             BEGIN
+            { The display may have moved the cursor off a hidden entry - the
+              first place it shows is the parked place }
+            IF BandMapHuntParkedFreq = 0 THEN BandMapHuntParkedFreq := BandMapCursorData^.Frequency;
             IF BandMapCursorData^.Frequency = BandMapHuntParkedFreq THEN Exit;
             BandMapHuntNoTune := False;
             END;
