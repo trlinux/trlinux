@@ -678,6 +678,7 @@ VAR
     BandMapHuntPicked:    BOOLEAN;   { Dec 2026: hunt just picked a station - the band map takes it (RET) }
     BandMapHuntNoTune:    BOOLEAN;   { Dec 2026: hunt found nobody - show the cursor but don't retune }
     BandMapHuntParkedFreq: LONGINT;  { Dec 2026: where that cursor is - no tuning until it moves }
+    BandMapTBSIQHunting:  BOOLEAN;   { Dec 2026: a 2BSIQ radio is in hunt mode (it uses the visited list) }
     BandMapInjectedExtKey: CHAR;     { Dec 2026: arrow key from the call window - EditBandMap acts on it first }
     SpotSpeedCall:        ARRAY [1..2000] OF STRING [12];  { Dec 2026: last WPM the spots gave for a call }
     SpotSpeedWPM:         ARRAY [1..2000] OF BYTE;
@@ -2908,25 +2909,32 @@ VAR Entry, Found: BandMapEntryPointer;
     BEGIN
     BandMapCursorStillThere := False;
     Found := nil;
-    FOR Band := Band160 TO NoBand DO        { every list - the band map can show all bands }
-        FOR Mode := CW TO FM DO
+
+    { The list of the band/mode he was picked on (StickyBandMapFreq is set
+      at every pick) - not other bands, which may not even be displayed }
+
+    Mode := NoMode;
+    GetBandMapBandModeFromFrequency (StickyBandMapFreq, Band, Mode);
+    IF (Band = NoBand) OR (Mode = NoMode) THEN
+        BEGIN
+        Band := BandMapBand;
+        Mode := BandMapMode;
+        END;
+
+    Entry := BandMapFirstEntryList [Band, Mode];
+    WHILE Entry <> nil DO
+        BEGIN
+        IF BandMapExpandedString (Entry^.Call) = Call THEN
             BEGIN
-            Entry := BandMapFirstEntryList [Band, Mode];
-            WHILE Entry <> nil DO
+            IF Entry = BandMapCursorData THEN    { same record, same station }
                 BEGIN
-                IF BandMapExpandedString (Entry^.Call) = Call THEN
-                    BEGIN
-                    IF Entry = BandMapCursorData THEN    { same record, same station }
-                        BEGIN
-                        BandMapCursorStillThere := True;
-                        Exit;
-                        END;
-                    IF (Found = nil) OR ((Band = BandMapBand) AND (Mode = BandMapMode)) THEN
-                        Found := Entry;
-                    END;
-                Entry := Entry^.NextEntry;
+                BandMapCursorStillThere := True;
+                Exit;
                 END;
+            IF Found = nil THEN Found := Entry;
             END;
+        Entry := Entry^.NextEntry;
+        END;
     BandMapCursorData := Found;     { nil if he is gone - never leave it dangling }
     BandMapCursorStillThere := Found <> nil;
     END;
@@ -3056,7 +3064,7 @@ VAR Key: Str20;
     EntryMode := NoMode;
     GetBandMapBandModeFromFrequency (Frequency, EntryBand, EntryMode);
     Key := UpperCase (Call) + '@' + Chr (Ord ('A') + Ord (EntryBand));
-    IF StickyBandMap THEN
+    IF StickyBandMap OR BandMapTBSIQHunting THEN
         MarkBandMapVisitedKey (Key)     { band map / hunt mode: restarts his clock, or adds him }
     ELSE
         FOR I := 1 TO NumberBandMapVisited DO     { otherwise only restart a clock already running }
@@ -3178,6 +3186,13 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
             END;
         IF NextNonDupe <> nil THEN BandMapCursorData := NextNonDupe
         ELSE BandMapCursorData := LastNonDupe;
+
+        { Only dupes, markers and beacons left?  Then any entry - the cursor
+          must not be nil while the band map has entries (nothing tunes to it) }
+
+        IF BandMapCursorData = nil THEN
+            BandMapCursorData := BandMapFirstEntryList [BandMapBand, BandMapMode];
+
         BandMapHuntNoTune := BandMapCursorData <> nil;
         IF BandMapHuntNoTune THEN BandMapHuntParkedFreq := BandMapCursorData^.Frequency;
         Exit;

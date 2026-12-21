@@ -4972,6 +4972,7 @@ PROCEDURE QSOMachineObject.HuntStart;
     HuntLastSetSpeed := CodeSpeed;
 
     HuntMode := True;
+    BandMapTBSIQHunting := True;       { Dec 2026: our own entries go on the visited list }
     HuntWaiting := False;
     HuntCall := '';
 
@@ -4994,6 +4995,7 @@ PROCEDURE QSOMachineObject.HuntEnd;
     BEGIN
     IF NOT HuntMode THEN Exit;
     HuntMode := False;
+    BandMapTBSIQHunting := Radio1QSOMachine.HuntMode OR Radio2QSOMachine.HuntMode;   { Dec 2026 }
     HuntNextPending := False;
     HuntWaiting := False;
     HuntCall := '';
