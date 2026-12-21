@@ -39,7 +39,8 @@ tr2b_branch - Nov-2026 (not yet released)
    Classic: when no fresh spot is left on the band, hunt stays where it is
    in the band map (SPACE looks again) instead of parking on an old spot.
  - Picking a station from the band map sets your CW speed from his spot, but
-   never above 40 WPM (skimmers sometimes report 50-60 by mistake).
+   never above 40 WPM (skimmers sometimes report 50-60 by mistake).  Same
+   for 2BSIQ hunt mode picks.
  - The bottom line of the band map shows HUNT MODE or BAND MAP MODE (in red)
    while you are in one of them - ESC just goes to the next station, so it
    was easy to lose track.  Alt-End or Control-End turns it off.

@@ -5092,6 +5092,7 @@ VAR Entry: BandMapEntryPointer;
         BEGIN
         IF CodeSpeed <> HuntLastSetSpeed THEN HuntBaseSpeed := CodeSpeed;
         WPM := SpotSpeedFor (HuntCall);
+        IF WPM > 40 THEN WPM := 40;     { Dec 2026: same 40 WPM cap as the classic band map pick }
         IF WPM = 0 THEN WPM := HuntBaseSpeed;
         IF WPM <> CodeSpeed THEN
             BEGIN
