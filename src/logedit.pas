@@ -2407,8 +2407,10 @@ VAR Call: CallString;
             DisplayEditableLog (LogEntries);
             UpdateTempLogFile;
             {KK1L: 6.64 Deleting a contact should reverse the dupe and mult process}
-            UpdateBandMapMultiplierStatus;
+            { Dec 2026 (code review): clear the dupe bit first - the mult update
+              never marks a dupe as a mult, so it has to see him as not a dupe }
             UpdateBandMapDupeStatus(Call, Band, Mode, False);
+            UpdateBandMapMultiplierStatus;
             END;
         END
     ELSE

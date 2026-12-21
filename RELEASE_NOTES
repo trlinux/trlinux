@@ -51,7 +51,8 @@ tr2b_branch - Nov-2026 (not yet released)
  - Band map: worked stations could show as red M multipliers even with dupe
    display off (seen with 9A stations in the 9A DX Contest).  The after-QSO
    mult re-check now never marks a dupe as a mult, and the display never
-   draws a dupe as one.
+   draws a dupe as one.  Deleting the last QSO (Alt-Y) makes a mult station
+   a mult on the band map again.
  - Band map / hunt mode: spots kept looking fresh while TR sat in the band
    map waiting for a key (nothing aged there), so after a long wait a pile
    of old spots showed white/yellow and then all went blue at once.  They
