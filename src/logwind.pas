@@ -3074,6 +3074,12 @@ VAR Entry, LastNonDupe, NextNonDupe: BandMapEntryPointer;
 
     IF BandMapHuntOrder THEN
         BEGIN
+        { Dec 2026 (code review): hunt works the active radio - after Alt-R the
+          band map band would still be the other radio's band. }
+
+        BandMapBand := BandMemory [ActiveRadio];
+        BandMapMode := ActiveMode;
+
         Entry := NextNewBandMapEntry (BandMapBand, BandMapMode, AfterFreq);
         IF Entry = nil THEN
             BEGIN
@@ -6707,7 +6713,8 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
         IF UseThisRadio = NoRadio THEN
             BEGIN
             IF (BandMapBand = BandMemory [InactiveRadio]) AND
-               (BandMapBand <> BandMemory [ActiveRadio]) THEN
+               (BandMapBand <> BandMemory [ActiveRadio]) AND
+               NOT BandMapHuntOrder THEN                      { Dec 2026: hunt = active radio }
                 SetUpBandMapEntry (BandMapCursorData, InactiveRadio)
             ELSE
                 SetUpBandMapEntry (BandMapCursorData, ActiveRadio);
@@ -6881,7 +6888,8 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
                     IF UseThisRadio = NoRadio THEN
                         BEGIN
                         IF (BandMapBand = BandMemory[InactiveRadio]) and
-                          (BandMapBand <> BandMemory[ActiveRadio]) THEN {KK1L: 6.73}
+                          (BandMapBand <> BandMemory[ActiveRadio]) and
+                          NOT BandMapHuntOrder THEN {KK1L: 6.73  Dec 2026: hunt = active radio}
                             SetUpBandMapEntry (BandMapCursorData, InactiveRadio) {KK1L: 6.73 Added InactiveRadio}
                         ELSE
                             SetUpBandMapEntry (BandMapCursorData, ActiveRadio); {KK1L: 6.73 Added ActiveRadio}
