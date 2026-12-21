@@ -6834,6 +6834,9 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     EscapeFromEditBandMap := False;
 
     {KK1L: 6.71 Changed menu string to include hotkeys}
+    IF StickyBandMap AND BandMapHuntOrder AND BandMapHuntNoTune THEN    { Dec 2026 }
+        QuickDisplay ('HUNT: no fresh spots on this band - SPACE=look again  Alt-End=off')
+    ELSE
     IF StickyBandMap AND BandMapHuntOrder THEN
         QuickDisplay ('HUNT: SPACE=next F1=call RET=select  Alt-End/Ctrl-End=off')
     ELSE
