@@ -5123,6 +5123,7 @@ VAR Key, ExtendedKey: CHAR;
                             RemoveWindow (MultiplierInformationWindow);
                             END;
                         SearchAndPounce := False;
+                        OpMode := CQOpMode;   { Dec 2026: was left at S&P - hunt picks then skipped the TAB }
 
                         IF AltDDupeCheckCall <> '' THEN {KK1L: 6.73 Keeps SO2R message in line with reality}
                             BEGIN
@@ -6356,6 +6357,7 @@ VAR Key, TempKey, ExtendedKey : CHAR;
                     ExchangeHasBeenSent := False;
                 UNTIL NOT SearchAndPounce;
 
+                OpMode := CQOpMode;   { Dec 2026: back in the CQ loop, whichever way S&P ended }
                 ClearContestExchange (ReceivedData);
 
                 IF ActiveRadio = RadioOne THEN

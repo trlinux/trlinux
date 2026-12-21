@@ -49,6 +49,10 @@ tr2b_branch - Nov-2026 (not yet released)
  - S&P: pressing F1 again within 1.5 seconds stops your call only if it is
    still being sent.  If it already finished, it is sent again (quick
    repeats were being taken as "stop" and nothing went out).
+ - Classic UI: leaving S&P with ESC now really puts you back in CQ mode.
+   Before, the screen showed CQ but TR still thought it was in S&P, so the
+   next hunt mode (Alt-End) pick put the call up in CQ mode instead of
+   going to S&P with it.
  - Hunt mode (both UIs) and Control-End band map mode skip spots within 100 Hz
    of the NCDXF beacon frequencies (14100, 18110, 21150, 24930, 28200) - the
    skimmer spots KH6RS, 4U1UN, W6WX and friends there.
