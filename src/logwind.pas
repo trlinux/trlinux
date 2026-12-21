@@ -6793,7 +6793,14 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     CalculateNumberVisibleBandMapEntries (NumberBandMapEntries, CursorEntryNumber, False);
     GetBandMapDisplayInfo (MaxEntriesPerPage, NumberBandMapRows);
 
-    IF NumberBandMapEntries = 0 THEN Exit;   { New in 6.49 }
+    IF NumberBandMapEntries = 0 THEN   { New in 6.49 }
+        BEGIN
+        { Dec 2026 (code review): an arrow waiting for the band map would stay
+          set and block Control-End/Alt-End from ending band map mode. }
+        BandMapInjectedExtKey := Chr (0);
+        BandMapHuntPicked := False;
+        Exit;
+        END;
 
     InEditBandMap := True;
     EscapeFromEditBandMap := False;

@@ -30,7 +30,8 @@ tr2b_branch - Nov-2026 (not yet released)
    cursor (a station on the next frequency) instead of opening the exchange
    window (unless his spot has gone from the band map meanwhile); RETURN
    takes him, F1 calls him.  Alt-End (or Control-End) again
-   ends it.  Alt-End inside plain band map mode switches it to hunt order.
+   ends it (also when the band map has gone empty).  Alt-End inside plain
+   band map mode switches it to hunt order.
    Starting from CQ mode is fine - the pick takes you to S&P.  Hunt always
    works the active radio's band (after Alt-R, the next pick is on the
    other radio's band, on that radio).  Alt-End is
