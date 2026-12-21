@@ -1037,6 +1037,7 @@ VAR
   PROCEDURE SetBandMapCursorAfter (AfterFreq: LONGINT);
   FUNCTION  NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;  { Dec 2026 }
   PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);  { Dec 2026 }
+  PROCEDURE RefreshBandMapVisitedTime (Call: CallString; Frequency: LONGINT);  { Dec 2026 }
   PROCEDURE QuickDisplayError (Prompt: Str80);
 
   FUNCTION  QuickEditInteger (Prompt: Str80; MaxInputLength: INTEGER): LONGINT;
@@ -2937,7 +2938,7 @@ VAR Key: Str20;
               is BandMapDecayTime minus its minutes left; if that is less than the
               minutes since the visit, the spot came in after the visit. }
             SinceVisit := (BandMapMinuteOfDay - BandMapVisitedMin [I] + 1440) MOD 1440;
-            SpotAge := BandMapDecayTime - (Entry^.StatusByte AND $3F);
+            SpotAge := (BandMapDecayTime - (Entry^.StatusByte AND $3F)) * BandMapDecayMultiplier;   { ticks -> minutes }
             BandMapWasVisited := NOT (SpotAge < SinceVisit);
             Exit;
             END;
@@ -2961,8 +2962,36 @@ VAR I, J: INTEGER;
             BEGIN
             Inc (J);
             BandMapVisited [J] := BandMapVisited [I];
+            BandMapVisitedMin [J] := BandMapVisitedMin [I];   { Dec 2026: keep its minute with it }
             END;
     NumberBandMapVisited := J;
+    END;
+
+
+
+PROCEDURE RefreshBandMapVisitedTime (Call: CallString; Frequency: LONGINT);
+
+{ Dec 2026 (code review): we put this station on the band map ourselves (a
+  dupe check, calling him).  That restarts his spot's clock, which would make
+  him look spotted again after we visited him.  If he is on the visited list,
+  restart his visit clock too, so only a real new spot makes him new again. }
+
+VAR Key: Str20;
+    EntryBand: BandType;
+    EntryMode: ModeType;
+    I: INTEGER;
+
+    BEGIN
+    IF NumberBandMapVisited = 0 THEN Exit;
+    EntryMode := NoMode;
+    GetBandMapBandModeFromFrequency (Frequency, EntryBand, EntryMode);
+    Key := UpperCase (Call) + '@' + Chr (Ord ('A') + Ord (EntryBand));
+    FOR I := 1 TO NumberBandMapVisited DO
+        IF BandMapVisited [I] = Key THEN
+            BEGIN
+            BandMapVisitedMin [I] := BandMapMinuteOfDay;
+            Exit;
+            END;
     END;
 
 

@@ -5167,6 +5167,7 @@ VAR QSXString, FreqString: Str20;
 
     BEGIN
     AddBandMapEntry (Call, Frequency, QSXFrequency, Mode, Dupe, Mult, MinutesLeft);
+    IF SendToMulti THEN RefreshBandMapVisitedTime (Call, Frequency);   { Dec 2026: our own entry is not a new spot }
     DisplayBandMap;
 
     Str (Frequency, FreqString);
