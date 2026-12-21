@@ -28,7 +28,11 @@ tr2b_branch - Nov-2026 (not yet released)
    in the empty window goes to the next station (also in Control-End mode).
    Up/Down arrow on a pick you have not touched yet moves the band map
    cursor (a station on the next frequency) instead of opening the exchange
-   window; RETURN takes him, F1 calls him.
+   window; RETURN takes him, F1 calls him.  Alt-End (or Control-End) again
+   ends it.  Alt-End inside plain band map mode switches it to hunt order.
+   Starting from CQ mode is fine - the pick takes you to S&P.  Alt-End is
+   now decoded from xterm (ESC [1;3F).  Not yet: muting the audio when there
+   is nobody left to work (2BSIQ does that).
  - Hunt mode (both UIs) only goes to fresh spots (white and yellow).  The old
    (light blue, blue) ones are skipped - they are usually gone, and their CW
    speed is stale.  Control-End band map mode still visits everything.
@@ -58,9 +62,8 @@ tr2b_branch - Nov-2026 (not yet released)
    skimmer spots KH6RS, 4U1UN, W6WX and friends there.
  - 9A DX Contest: a station worked on another band got "zone + country ID"
    (01 KL) as his initial exchange, which would not log.  Now just his zone,
-   or the county for 9A stations.  Alt-End (or Control-End) again ends it.  Alt-End
-   inside plain band map mode switches it to hunt order.  Not yet: muting the
-   audio when there is nobody left to work (2BSIQ does that).
+   or the county for 9A stations.  Exchange memory entries saved in the .RST
+   by the old code (01 KL) are trimmed to the zone when read.
 
  - 2BSIQ hunt mode (Alt-End): fresh spots come before old ones.  White and
    yellow mults first, then other white and yellow spots, then light blue and
@@ -190,6 +193,8 @@ tr2b_branch - Nov-2026 (not yet released)
 
  - Key logging: if a file named KEYLOG.TXT exists in the log directory, every
    key TR reads is appended to it with a UTC timestamp (debugging aid).
+   It also notes the CW speed set at each band map pick (spot speed, what
+   was used, what it was before) and any spot of 45 WPM or more.
 
  - Added PACKET IGNORE COUNTRIES = K, VE ...  Packet (cluster/skimmer) spots for
    the listed CTY country IDs are dropped before they reach the band map or the
