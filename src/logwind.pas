@@ -722,6 +722,7 @@ VAR
     MaxNumberOfZones: INTEGER;
 
     MinutesSinceLastBMUpdate: INTEGER; {KK1L: 6.65}
+    BandMapAgedMinute: INTEGER;   { Dec 2026: minute of the day last counted for band map aging }
 
     ModeMemory: ARRAY [RadioType] OF ModeType;
 
@@ -1038,6 +1039,7 @@ VAR
   FUNCTION  NextNewBandMapEntry (EntryBand: BandType; EntryMode: ModeType; AfterFreq: LONGINT): BandMapEntryPointer;  { Dec 2026 }
   PROCEDURE ForgetBandMapVisitedOnBand (VisitedBand: BandType);  { Dec 2026 }
   PROCEDURE RefreshBandMapVisitedTime (Call: CallString; Frequency: LONGINT);  { Dec 2026 }
+  FUNCTION  BandMapNewMinute: BOOLEAN;  { Dec 2026 }
   PROCEDURE QuickDisplayError (Prompt: Str80);
 
   FUNCTION  QuickEditInteger (Prompt: Str80; MaxInputLength: INTEGER): LONGINT;
@@ -2888,6 +2890,22 @@ VAR H, M, S, S100: WORD;
 
 
 
+FUNCTION BandMapNewMinute: BOOLEAN;
+
+{ Dec 2026 (code review): band map aging is counted in two places - the main
+  loop's once-a-minute code and EditBandMap's wait loop.  Each minute may be
+  counted only once, or spots age twice as fast after a wait in the band map. }
+
+VAR Minute: INTEGER;
+
+    BEGIN
+    Minute := BandMapMinuteOfDay;
+    BandMapNewMinute := Minute <> BandMapAgedMinute;
+    BandMapAgedMinute := Minute;
+    END;
+
+
+
 PROCEDURE MarkBandMapVisited (Entry: BandMapEntryPointer);
 
 { Dec 2026: sticky mode remembers stations it has already sent you to (or
@@ -4130,7 +4148,7 @@ VAR DateString, TimeString, FullTimeString, HourString, DayString: Str20;
 
     { We are now executing things only once a minute }
 
-    Inc (MinutesSinceLastBMUpdate);
+    IF BandMapNewMinute THEN Inc (MinutesSinceLastBMUpdate);   { Dec 2026: not if the band map wait loop counted it }
 
     IF (ActiveBand >= Band160) AND (ActiveBand <= Band10) THEN
         Inc (TimeSpentByBand [ActiveBand]);
@@ -6593,8 +6611,6 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     LastTunedFreq: LONGINT;
     Key: CHAR;
     PollCounter: INTEGER;
-    LastAgeMinute: WORD;     { Dec 2026: band map aging in the wait loop }
-    AgeMinuteCount: INTEGER;
 
     PROCEDURE PollSpots;
 
@@ -6605,7 +6621,6 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 
     VAR CursorCall: Str20;
         Aged: BOOLEAN;
-        AgeHour, AgeMin, AgeSec, AgeSec100: WORD;
         CursorFreq, Diff, BestDiff: LONGINT;
         Before: LONGINT;
         Entry, Best: BandMapEntryPointer;
@@ -6620,21 +6635,18 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
 
         { Dec 2026: age the band map once a minute while we wait (no deletes) }
 
+        { Shares the main loop's minute counter, so a minute is only counted once }
+
         Aged := False;
-        GetTime (AgeHour, AgeMin, AgeSec, AgeSec100);
-        IF AgeMin <> LastAgeMinute THEN
+        IF BandMapNewMinute THEN
             BEGIN
-            IF LastAgeMinute <> 255 THEN
+            Inc (MinutesSinceLastBMUpdate);
+            IF MinutesSinceLastBMUpdate >= BandMapDecayMultiplier THEN
                 BEGIN
-                Inc (AgeMinuteCount);
-                IF AgeMinuteCount >= BandMapDecayMultiplier THEN
-                    BEGIN
-                    AgeMinuteCount := 0;
-                    AgeBandMapTimesNoDelete;
-                    Aged := True;
-                    END;
+                MinutesSinceLastBMUpdate := 0;
+                AgeBandMapTimesNoDelete;
+                Aged := True;
                 END;
-            LastAgeMinute := AgeMin;
             END;
 
         CursorCall := BandMapExpandedString (BandMapCursorData^.Call);
@@ -6710,8 +6722,6 @@ VAR CursorEntryNumber, XPos, YPos, MaxEntriesPerPage, NumberBandMapRows: INTEGER
     IF NOT BandMapEnable THEN Exit;
     LastTunedFreq := 0;
     PollCounter := 0;
-    LastAgeMinute := 255;
-    AgeMinuteCount := 0;
 
     {KK1L: 6.64 This is how I keep the bandmap from whigging out while trying to navigate with the}
     {      cursor. If freq=0 then the radio tracking logic is ignored in DisplayBandMap. I}
@@ -7886,6 +7896,7 @@ VAR Band: BandType;
 
     MarkTime (TenMinuteTime.Time);
     MinutesSinceLastBMUpdate := 0; {KK1L: 6.65}
+    BandMapAgedMinute := -1;        { Dec 2026 }
 
     MouseEnable            := False;
 

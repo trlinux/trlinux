@@ -50,8 +50,9 @@ tr2b_branch - Nov-2026 (not yet released)
  - Band map / hunt mode: spots kept looking fresh while TR sat in the band
    map waiting for a key (nothing aged there), so after a long wait a pile
    of old spots showed white/yellow and then all went blue at once.  They
-   now age normally while you wait; expired ones are removed after you
-   leave the band map.
+   now age normally while you wait (each minute counted once - the first
+   version aged them an extra minute when you left); expired ones are
+   removed after you leave the band map.
  - S&P: pressing F1 again within 1.5 seconds stops your call only if it is
    still being sent.  If it already finished, it is sent again (quick
    repeats were being taken as "stop" and nothing went out).
