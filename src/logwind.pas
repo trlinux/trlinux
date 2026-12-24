@@ -2833,17 +2833,27 @@ PROCEDURE QuickDisplay2 (Prompt: Str80);
 
 PROCEDURE ShowStickyBandMapMessage;
 
-{ The "you are in sticky band map mode" reminder - second quick command line }
+{ The "you are in sticky band map mode" reminder.
+
+  Dec 2026 (George K5TR review of PR #36): this was on the second quick
+  command line, which is also the possible calls line - as soon as hunt put
+  a call up, "No calls found" or the possible calls wrote over it, so there
+  was no help on the screen until an arrow opened the band map editor.  Now
+  it goes on the quick command line (the one the band map editor uses for
+  its own help), so the keys show as soon as Control-End or Alt-End puts a
+  station in the call window.  In the band map editor its own help line
+  replaces it. }
 
     BEGIN
     IF NOT StickyBandMap THEN Exit;
-    SaveSetAndClearActiveWindow (QuickCommand2Window);
+    IF InEditBandMap THEN Exit;
+    SaveSetAndClearActiveWindow (QuickCommandWindow);
     TextColor (Yellow);
     TextBackground (Black);
     IF BandMapHuntOrder THEN     { Dec 2026 (Tree): say HUNT when hunting }
-        Write ('HUNT MODE  ESC=next  F1=call  arrows=move  Alt-End=hunt off')
+        Write ('HUNT MODE  F1=call  ESC=next  arrows=move  Alt-End=hunt off')
     ELSE
-        Write ('BAND MAP MODE  F1=call  RET=select  Ctrl-End or ESC in band map=exit');
+        Write ('BAND MAP MODE  F1=call  arrows=move  Ctrl-End=band map mode off');
     RestorePreviousWindow;
     END;
 
@@ -2861,7 +2871,7 @@ PROCEDURE EndStickyBandMap;
     RestoreBandMapBaseSpeed;        { Dec 2026 }
     IF NOT StickyBandMap THEN Exit;
     StickyBandMap := False;
-    RemoveWindow (QuickCommand2Window);
+    RemoveWindow (QuickCommandWindow);    { the band map mode reminder - see ShowStickyBandMapMessage }
     DisplayBandMap;                 { Dec 2026: clear the HUNT/BANDMAP indicator }
     END;
 
@@ -5714,34 +5724,30 @@ VAR PreviousBandMapEntryRecord, BandMapEntryRecord: BandMapEntryPointer;
 PROCEDURE GetBandMapDisplayInfo (VAR MaxEntriesPerPage: INTEGER;
                                  VAR NumberBandMapRows: INTEGER);
 
+{ Dec 2026 (George K5TR review of PR #36): this used to assume 17 rows on a
+  43 line screen and 24 rows on anything else.  On a 44 to 49 line terminal
+  the band map window is shorter than 25 lines, so the bottom status line
+  (DUPES OFF, HUNT MODE...) and the last rows were written outside the
+  window - GoToXY ignores that and the text landed on top of the entries,
+  leaving stray characters between the columns.  Now the rows come from the
+  real window height: one line for the status line at the bottom, four more
+  for the multi info message, at most 24 rows (the old 50 line layout).
+  43 lines still gives 17 (13) rows and 50 lines 24 (20) as before. }
+
+VAR WindowHeight: INTEGER;
+
     BEGIN
-    IF BandMapWindowRY = 43 THEN {KK1L: 6.64 43 line screen I assume?}
-        BEGIN
-        IF (MultiInfoMessage = '') THEN
-            BEGIN
-            MaxEntriesPerPage := 85;
-            NumberBandMapRows := 17;
-            END
-        ELSE
-            BEGIN
-            MaxEntriesPerPage := 65;
-            NumberBandMapRows := 13;
-            END
-        END
-    ELSE         {KK1L: 6.64 50 line screen}
-        BEGIN
-        IF (MultiInfoMessage = '') THEN
-            BEGIN
-            MaxEntriesPerPage := 120;
-            NumberBandMapRows := 24;
-            END
-        ELSE
-            BEGIN
-            MaxEntriesPerPage := 100;
-            NumberBandMapRows := 20;
-            END;
-        END;
-  END;
+    WindowHeight := BandMapWindowRY - BandMapWindowLY + 1;
+
+    NumberBandMapRows := WindowHeight - 1;
+    IF NumberBandMapRows > 24 THEN NumberBandMapRows := 24;
+
+    IF MultiInfoMessage <> '' THEN NumberBandMapRows := NumberBandMapRows - 4;
+
+    IF NumberBandMapRows < 1 THEN NumberBandMapRows := 1;
+
+    MaxEntriesPerPage := NumberBandMapRows * 5;
+    END;
 
 
 

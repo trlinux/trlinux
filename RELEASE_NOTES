@@ -18,6 +18,18 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - Band map on a 44 to 49 line screen (George K5TR): the band map assumed
+   24 rows unless the screen was exactly 43 lines, so the window was too
+   short - the bottom status line (DUPES OFF, HUNT MODE, BAND MAP MODE)
+   landed on the first row of spots and left stray characters between the
+   columns, and the bottom rows fell off.  The rows now come from the real
+   window height (43 and 50 lines look as before).  Also fixes the same
+   thing in 2BSIQ.
+ - Control-End / Alt-End (George K5TR): the key help (F1=call, arrows=move,
+   ESC=next, how to turn it off) now shows on the quick command line as soon
+   as a station goes up in the call window.  It used to be on the line below,
+   which the possible calls ("No calls found") wrote over, so nothing showed
+   until an arrow opened the band map.
  - Classic UI: Alt-End starts hunt mode - Control-End band map mode with the
    2BSIQ hunt pick order (fresh mults, fresh spots, then old ones; starts
    over when everyone on the band has been tried).  Each pick goes straight
