@@ -3090,9 +3090,26 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
                           IF WindowString = '' THEN
                               BEGIN
-                              InactiveRigCallingCQ := False;
-                              Exit;
-                              END;
+                              { Dec 2026: band map / hunt mode - ESC in an empty S&P call
+                                window (you cleared what you typed) goes to the next station }
+
+                              { Dec 2026: and stay here - returning ESC would leave S&P,
+                                and back in CQ mode band map mode is ended. }
+
+                              IF StickyBandMap AND (ActiveWindow = CallWindow) AND
+                                 (OpMode = SearchAndPounceOpMode) THEN
+                                  BEGIN
+                                  StickyBandMapPending := True;
+                                  InactiveRigCallingCQ := False;
+                                  END
+                              ELSE
+                                  BEGIN
+                                  InactiveRigCallingCQ := False;
+                                  Exit;
+                                  END;
+                              END
+                          ELSE
+                          BEGIN
 
                           IF ActiveWindow = CallWindow THEN
                               EscapeDeletedCallEntry := WindowString
@@ -3101,14 +3118,20 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
 
                           { Dec 2026: giving up on a station in sticky band map mode }
 
+                          { Dec 2026 (Tree, 9A DX): but if you typed a call yourself, the
+                            first ESC only clears it (you may want to type the right one);
+                            ESC again in the empty window moves on. }
+
                           IF StickyBandMap AND (ActiveWindow = CallWindow) AND
-                             (OpMode = SearchAndPounceOpMode) THEN
+                             (OpMode = SearchAndPounceOpMode) AND BandMapEntryInCallWindow THEN
                                  StickyBandMapPending := True;
+                          BandMapEntryInCallWindow := False;
 
                           WindowString := '';
                           ClrScr;
                           OkayToPutUpBandMapCall := False;
                           NameCallsignPutUp := '';
+                          END;   { of WindowString <> '' }
                           END;
               END;  { of case ESCAPE Key }
 
@@ -3686,6 +3709,43 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
               ELSE
                   ExtendedKeyChar := NewReadKey;
 
+              { Dec 2026 (Tree, 9A DX): Alt-End = classic hunt mode.  It is Control-End
+                band map mode with the 2BSIQ hunt pick order (fresh mults first, start
+                over when everyone has been tried).  Alt-End again ends it. }
+
+              { Dec 2026 (Tree, 9A DX): band map / hunt mode just put a station up and
+                nothing has been done with it yet - Up/Down move in the band map (to a
+                station on the next frequency) instead of going to the exchange window. }
+
+              IF StickyBandMap AND BandMapEnable AND (ActiveWindow = CallWindow) AND
+                 (OpMode = SearchAndPounceOpMode) AND BandMapEntryInCallWindow AND
+                 ((ExtendedKeyChar = UpArrow) OR (ExtendedKeyChar = DownArrow)) AND
+                 BandMapCursorStillThere (WindowString) THEN   { Dec 2026: not a freed entry }
+                  BEGIN
+                  BandMapInjectedExtKey := ExtendedKeyChar;
+                  BandMapEntryInCallWindow := False;
+                  LogKeyNote ('arrow from the call window - band map');
+                  ExtendedKeyChar := ControlEnd;
+                  END;
+
+              IF ExtendedKeyChar = AltEnd THEN
+                  BEGIN
+                  IF StickyBandMap AND BandMapHuntOrder THEN
+                      ExtendedKeyChar := ControlEnd               { ends band map mode }
+                  ELSE
+                      IF BandMapEnable THEN
+                          BEGIN
+                          IF StickyBandMap THEN EndStickyBandMap;  { plain band map mode -> hunt }
+                          BandMapHuntOrder := True;
+                          BandMapBand := ActiveBand;    { pick on the band/mode we are on }
+                          BandMapMode := ActiveMode;
+                          ForgetBandMapVisitedOnBand (BandMapBand);
+                          SetBandMapCursorAfter (0);
+                          LogKeyNote ('hunt mode on');
+                          ExtendedKeyChar := ControlEnd;
+                          END;
+                  END;
+
               CASE ExtendedKeyChar OF
 
                    AltEqual:
@@ -3982,10 +4042,19 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                       END;
 
                   ControlEnd:
-                      IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) THEN
+                      IF BandMapEnable AND StickyBandMap AND (NOT StickyInjected) AND
+                         (BandMapInjectedExtKey = Chr (0)) THEN
                           BEGIN       { Dec 2026: Control-End again ends sticky mode }
-                          EndStickyBandMap;
-                          QuickDisplay ('Band map mode off');
+                          IF BandMapHuntOrder THEN     { Dec 2026: EndStickyBandMap clears it }
+                              BEGIN
+                              EndStickyBandMap;
+                              QuickDisplay ('Hunt mode off');
+                              END
+                          ELSE
+                              BEGIN
+                              EndStickyBandMap;
+                              QuickDisplay ('Band map mode off');
+                              END;
                           END
                       ELSE
                       IF BandMapEnable THEN
@@ -4083,6 +4152,11 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           ClrScr;
                                           Write (WindowString);
 
+                                          { Dec 2026 (Tree, 9A DX): in band map / hunt mode the first
+                                            letter you type replaces the pick (someone else is there) }
+
+                                          IF StickyBandMap THEN BandMapEntryInCallWindow := True;
+
                                           IF BandMapCallPending THEN   { Dec 2026: F1 in the band map - call him }
                                               BEGIN
                                               BandMapCallPending := False;
@@ -4117,10 +4191,17 @@ VAR Number, xResult, CursorPosition, CharPointer, InsertCursorPosition: INTEGER;
                                           {KeyChar := TabKey;}           {KK1L: 6.73}
 
                                           {KK1L: 6.73 For SO2R keeps CQMode when moving in inactive radio bandmap}
-                                          IF BandMapBand = BandMemory[ActiveRadio] THEN
+                                          { Dec 2026 (Tree, 9A DX): hunt mode always works the active
+                                            radio - go S&P even if BandMemory disagrees with the band map }
+
+                                          IF NOT (BandMapBand = BandMemory[ActiveRadio]) THEN
+                                              LogKeyNote ('band map pick in CQ mode: band map band <> radio band');
+
+                                          IF (BandMapBand = BandMemory[ActiveRadio]) OR (StickyBandMap AND BandMapHuntOrder) THEN
                                               BEGIN
                                               WindowString := BandMapCall;
                                               Write (WindowString);
+                                              IF StickyBandMap THEN BandMapEntryInCallWindow := True;   { Dec 2026 }
                                               KeyChar := TabKey;
                                               END;
                                           Exit;
@@ -4530,7 +4611,11 @@ PROCEDURE ProcessExchangeFunctionKey (ExtendedKey: CHAR);
                 CheckTwoRadioState (F1Pressed)
             ELSE
                 BEGIN
-                IF KeyRecentlyPressed (F1, 150) THEN  { 1.5 seconds }
+                { Dec 2026 (Tree, 9A DX): a second F1 within 1.5 seconds only means
+                  "stop" if the call is still going out.  If it has finished, he
+                  wants it sent again. }
+
+                IF KeyRecentlyPressed (F1, 150) AND ((ActiveMode <> CW) OR CWStillBeingSent) THEN  { 1.5 seconds }
                     BEGIN
                     IF ActiveMode = CW THEN
                         FlushCWBufferAndClearPTT;
@@ -5050,6 +5135,7 @@ VAR Key, ExtendedKey: CHAR;
                             RemoveWindow (MultiplierInformationWindow);
                             END;
                         SearchAndPounce := False;
+                        OpMode := CQOpMode;   { Dec 2026: was left at S&P - hunt picks then skipped the TAB }
 
                         IF AltDDupeCheckCall <> '' THEN {KK1L: 6.73 Keeps SO2R message in line with reality}
                             BEGIN
@@ -6283,6 +6369,7 @@ VAR Key, TempKey, ExtendedKey : CHAR;
                     ExchangeHasBeenSent := False;
                 UNTIL NOT SearchAndPounce;
 
+                OpMode := CQOpMode;   { Dec 2026: back in the CQ loop, whichever way S&P ended }
                 ClearContestExchange (ReceivedData);
 
                 IF ActiveRadio = RadioOne THEN

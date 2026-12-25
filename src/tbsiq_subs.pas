@@ -4972,6 +4972,7 @@ PROCEDURE QSOMachineObject.HuntStart;
     HuntLastSetSpeed := CodeSpeed;
 
     HuntMode := True;
+    BandMapTBSIQHunting := True;       { Dec 2026: our own entries go on the visited list }
     HuntWaiting := False;
     HuntCall := '';
 
@@ -4994,6 +4995,7 @@ PROCEDURE QSOMachineObject.HuntEnd;
     BEGIN
     IF NOT HuntMode THEN Exit;
     HuntMode := False;
+    BandMapTBSIQHunting := Radio1QSOMachine.HuntMode OR Radio2QSOMachine.HuntMode;   { Dec 2026 }
     HuntNextPending := False;
     HuntWaiting := False;
     HuntCall := '';
@@ -5092,6 +5094,7 @@ VAR Entry: BandMapEntryPointer;
         BEGIN
         IF CodeSpeed <> HuntLastSetSpeed THEN HuntBaseSpeed := CodeSpeed;
         WPM := SpotSpeedFor (HuntCall);
+        IF WPM > 40 THEN WPM := 40;     { Dec 2026: same 40 WPM cap as the classic band map pick }
         IF WPM = 0 THEN WPM := HuntBaseSpeed;
         IF WPM <> CodeSpeed THEN
             BEGIN

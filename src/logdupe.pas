@@ -745,6 +745,16 @@ VAR Address: INTEGER;
         IF AllCallList [Address] = Call THEN
             BEGIN
             GetInitialExchangeFromExchangeMemory := ExchangeMemoryList [Address];
+
+            { Dec 2026 (Tree, 9A DX): entries saved in the .RST before the fix
+              can be "02 VE" (zone + country ID) - keep just the zone. }
+
+            IF (ActiveQSOPointMethod = CroatianQSOPointMethod) AND
+               (Pos (' ', ExchangeMemoryList [Address]) > 0) AND
+               StringIsAllNumbers (Copy (ExchangeMemoryList [Address], 1,
+                                         Pos (' ', ExchangeMemoryList [Address]) - 1)) THEN
+                GetInitialExchangeFromExchangeMemory :=
+                    Copy (ExchangeMemoryList [Address], 1, Pos (' ', ExchangeMemoryList [Address]) - 1);
             Exit;
             END;
     END;
@@ -3047,6 +3057,19 @@ VAR QString, TString, TempString: Str40;
 
     WITH RData DO
         BEGIN
+        { Dec 2026 (Tree, 9A DX): DX stations send a zone, 9A stations a county.
+          For DX the QTH string is just the country ID (KL, PY...), which used
+          to get added to the zone - "01 KL" - and the exchange would not log. }
+
+        IF ActiveQSOPointMethod = CroatianQSOPointMethod THEN
+            BEGIN
+            IF Zone <> '' THEN
+                GetInitialExchangeStringFromContestExchange := Zone
+            ELSE
+                GetInitialExchangeStringFromContestExchange := QTHString;   { 9A county }
+            Exit;
+            END;
+
         IF ActiveExchange = CWTExchange THEN
             BEGIN
             IF NumberReceived > 0 THEN

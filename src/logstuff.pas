@@ -5032,11 +5032,13 @@ PROCEDURE SetSpeedFromBandMapPick;
   band map mode puts the base speed back. }
 
 VAR WPM: INTEGER;
+    S1, S2, S3: Str20;
 
     BEGIN
     IF BandMapCursorData = nil THEN Exit;
     IF ActiveMode <> CW THEN Exit;
     WPM := SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call));
+    IF WPM > 40 THEN WPM := 40;     { Dec 2026 (Tree): never faster than 40 from a spot }
 
     IF StickyBandMap THEN
         BEGIN
@@ -5044,6 +5046,14 @@ VAR WPM: INTEGER;
             BandMapBaseSpeed := CodeSpeed;     { first pick, or you changed it }
         IF WPM = 0 THEN WPM := BandMapBaseSpeed;
         END;
+
+    { Dec 2026 (Tree, 9A DX): AC0W was answered far too fast - log what we set }
+
+    Str (SpotSpeedFor (BandMapExpandedString (BandMapCursorData^.Call)), S1);
+    Str (WPM, S2);
+    Str (CodeSpeed, S3);
+    LogKeyNote ('speed for ' + BandMapExpandedString (BandMapCursorData^.Call) + ': spot ' +
+                S1 + ' -> ' + S2 + ' WPM (was ' + S3 + ')');
 
     IF WPM = 0 THEN Exit;
     SetSpeed (WPM);
@@ -5157,6 +5167,7 @@ VAR QSXString, FreqString: Str20;
 
     BEGIN
     AddBandMapEntry (Call, Frequency, QSXFrequency, Mode, Dupe, Mult, MinutesLeft);
+    IF SendToMulti THEN RefreshBandMapVisitedTime (Call, Frequency);   { Dec 2026: our own entry is not a new spot }
     DisplayBandMap;
 
     Str (Frequency, FreqString);

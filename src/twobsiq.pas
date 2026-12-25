@@ -904,6 +904,7 @@ PROCEDURE TwoBandSIQ;
     WriteLn ('This screen will refresh your editable log as you make QSOs');
 
     Initialize2BSIQOperatorInterface;
+    TBSIQRunning := True;
     Do2BSIQ;
     END;
 

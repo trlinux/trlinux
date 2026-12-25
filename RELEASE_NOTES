@@ -18,6 +18,88 @@ You should have received a copy of the GNU General
 
 tr2b_branch - Nov-2026 (not yet released)
 
+ - Band map on a 44 to 49 line screen (George K5TR): the band map assumed
+   24 rows unless the screen was exactly 43 lines, so the window was too
+   short - the bottom status line (DUPES OFF, HUNT MODE, BAND MAP MODE)
+   landed on the first row of spots and left stray characters between the
+   columns, and the bottom rows fell off.  The rows now come from the real
+   window height (43 and 50 lines look as before).  Also fixes the same
+   thing in 2BSIQ.
+ - Control-End / Alt-End (George K5TR): the key help (F1=call, arrows=move,
+   ESC=next, how to turn it off) now shows on the quick command line as soon
+   as a station goes up in the call window.  It used to be on the line below,
+   which the possible calls ("No calls found") wrote over, so nothing showed
+   until an arrow opened the band map.
+ - Classic UI: Alt-End starts hunt mode - Control-End band map mode with the
+   2BSIQ hunt pick order (fresh mults, fresh spots, then old ones; starts
+   over when everyone on the band has been tried).  Each pick goes straight
+   up in S&P (his call in the call window, radio on his frequency), like
+   2BSIQ.  ESC gives up on him and goes to the next; SPACE in the band map
+   skips to the next.  Someone else there?  Just type his call - the first
+   letter replaces the pick.  ESC after typing only clears the window; ESC
+   in the empty window goes to the next station (also in Control-End mode).
+   Up/Down arrow on a pick you have not touched yet moves the band map
+   cursor (a station on the next frequency) instead of opening the exchange
+   window (unless his spot has gone from the band map meanwhile); RETURN
+   takes him, F1 calls him.  Alt-End (or Control-End) again
+   ends it (also when the band map has gone empty).  Alt-End inside plain
+   band map mode switches it to hunt order.
+   Starting from CQ mode is fine - the pick takes you to S&P.  Hunt always
+   works the active radio's band (after Alt-R, the next pick is on the
+   other radio's band, on that radio).  Alt-End is
+   now decoded from xterm (ESC [1;3F).  Not yet: muting the audio when there
+   is nobody left to work (2BSIQ does that).
+ - Hunt mode (both UIs) only goes to fresh spots (white and yellow).  The old
+   (light blue, blue) ones are skipped - they are usually gone, and their CW
+   speed is stale.  Control-End band map mode still visits everything.
+   Classic: when no fresh spot is left on the band, hunt stays where it is
+   in the band map (SPACE looks again) instead of parking on an old spot.
+ - Picking a station from the band map sets your CW speed from his spot, but
+   never above 40 WPM (skimmers sometimes report 50-60 by mistake).  Same
+   for 2BSIQ hunt mode picks.
+ - The bottom line of the band map shows HUNT MODE or BAND MAP MODE (in red)
+   while you are in one of them - ESC just goes to the next station, so it
+   was easy to lose track.  Alt-End or Control-End turns it off.
+ - Band map: worked stations could show as red M multipliers even with dupe
+   display off (seen with 9A stations in the 9A DX Contest).  The after-QSO
+   mult re-check now never marks a dupe as a mult, and the display never
+   draws a dupe as one.  Deleting the last QSO (Alt-Y) makes a mult station
+   a mult on the band map again.
+ - Band map / hunt mode: spots kept looking fresh while TR sat in the band
+   map waiting for a key (nothing aged there), so after a long wait a pile
+   of old spots showed white/yellow and then all went blue at once.  They
+   now age normally while you wait (each minute counted once - the first
+   version aged them an extra minute when you left); expired ones are
+   removed after you leave the band map.
+ - S&P: pressing F1 again within 1.5 seconds stops your call only if it is
+   still being sent.  If it already finished, it is sent again (quick
+   repeats were being taken as "stop" and nothing went out).
+ - Classic UI: leaving S&P with ESC now really puts you back in CQ mode.
+   Before, the screen showed CQ but TR still thought it was in S&P, so the
+   next hunt mode (Alt-End) pick put the call up in CQ mode instead of
+   going to S&P with it.
+ - Hunt mode (both UIs) and Control-End band map mode skip spots within 100 Hz
+   of the NCDXF beacon frequencies (14100, 18110, 21150, 24930, 28200) - the
+   skimmer spots KH6RS, 4U1UN, W6WX and friends there.
+ - 9A DX Contest: a station worked on another band got "zone + country ID"
+   (01 KL) as his initial exchange, which would not log.  Now just his zone,
+   or the county for 9A stations.  Exchange memory entries saved in the .RST
+   by the old code (01 KL) are trimmed to the zone when read.
+
+ - 2BSIQ hunt mode (Alt-End): fresh spots come before old ones.  White and
+   yellow mults first, then other white and yellow spots, then light blue and
+   blue (mults first).  Before, any mult - even a stale blue one - was picked
+   ahead of a new white spot.  Hunt mode and Control-End band map mode: a
+   station you already tried becomes new again once it is spotted again
+   (by the skimmer/cluster - your own dupe check or call doesn't count).
+
+ - 2BSIQ: the band map (Control-End) no longer draws the classic clock in
+   the middle of a radio's call window line.
+
+ - 9A DX Contest: TR no longer puts Croatia's ITU zone (28) in the exchange
+   window for 9A stations - they send a county.  A county from an earlier
+   QSO with him is still filled in from the log.
+
  - CONTEST = CROATIAN updated to the current 9A DX Contest (Croatian DX
    Contest) rules: 3rd full weekend of December, 1400Z Sat - 1359Z Sun, CW
    and SSB, everybody works everybody.  Exchange RST + ITU zone (9A stations
@@ -133,6 +215,8 @@ tr2b_branch - Nov-2026 (not yet released)
 
  - Key logging: if a file named KEYLOG.TXT exists in the log directory, every
    key TR reads is appended to it with a UTC timestamp (debugging aid).
+   It also notes the CW speed set at each band map pick (spot speed, what
+   was used, what it was before) and any spot of 45 WPM or more.
 
  - Added PACKET IGNORE COUNTRIES = K, VE ...  Packet (cluster/skimmer) spots for
    the listed CTY country IDs are dropped before they reach the band map or the

@@ -1885,7 +1885,7 @@ VAR TimeString, FullTimeString, HourString: Str20;
 
     { Code after here is only executed once a minute }
 
-    Inc (MinutesSinceLastBMUpdate);
+    IF BandMapNewMinute THEN Inc (MinutesSinceLastBMUpdate);   { Dec 2026: not if the band map wait loop counted it }
 
     IF BandMapEnable AND (MinutesSinceLastBMUpdate >= BandMapDecayMultiplier) THEN
         BEGIN
